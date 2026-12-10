@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Aktiva Tetap</title>
+<style>
+/* Laporan audit: pita judul, ringkasan, lalu tabel lebar dengan kolom nama yang menempel di kiri */
+:root{--bg:#fbfbfc;--surface:#fff;--ink:#111418;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-soft:#e8effd;--head:#f3f4f6;--sub:#f7f8fa;--total:#111827;--total-ink:#fff;--warn:#8a5200;--warn-bg:#fdf0d9;--ok:#1d6b3a;--ok-bg:#e1f2e6;--edit:#fff6cc;--font:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--serif:'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--red:#dc2626;--red-bg:#fef2f2;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.45 var(--font);font-variant-numeric:tabular-nums}
+h1,h2{text-wrap:balance;margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+body.locked>*:not(#lock){display:none!important}
+#lock{position:fixed;inset:0;z-index:9999;background:var(--bg,#fff);display:flex;align-items:center;justify-content:center;padding:24px}
+#lock[hidden]{display:none}
+#lock form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
+#lock h2{font-family:Georgia,'Times New Roman',serif;font-size:22px;text-align:center;margin:0 0 4px;color:var(--ink)}
+#lock input{width:100%;box-sizing:border-box;height:44px;border:1px solid #dbe3f3;background:var(--accent-soft);border-radius:12px;padding:0 42px;font-size:15px;text-align:center;color:var(--ink);font-family:Arial,sans-serif;outline:none}
+#lock input:focus{border-color:var(--accent)}
+#lock .pw{position:relative}
+#lock .eye{position:absolute;right:10px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;color:#6b7280;padding:6px;display:flex}
+#lock .eye svg{width:20px;height:20px}
+#lock .go{height:44px;border:0;border-radius:12px;background:#2848d8;color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:Arial,sans-serif}
+#lock .go:hover{filter:brightness(1.08)}
+#lock .err{color:#b42318;text-align:center;font-size:13px;min-height:16px;margin:-4px 0}
+</style>
+</head>
+<body>
+<div id="lock"><form id="lockForm" autocomplete="off"><h2>Aktiva Tetap</h2><input id="lkUser" type="text" placeholder="Nama" aria-label="Nama" autocomplete="off"><div class="pw"><input id="lkPass" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button class="eye" id="lkEye" type="button" aria-label="Tampilkan password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3.2"/></svg></button></div><div class="err" id="lkErr" role="alert"></div><button class="go" type="submit">Masuk</button></form></div>
+<script>
+(function(){
+ var H="2261f9cbd4491df979d82b0c560a70579419c1d0a5d739de2f05f1d5030ac99f",b=document.body;b.classList.add('locked');
+ var $=function(i){return document.getElementById(i)};
+ function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(function(d){return Array.from(new Uint8Array(d)).map(function(x){return x.toString(16).padStart(2,'0')}).join('')})}
+ function open_(){b.classList.remove('locked');$('lock').hidden=true;window.__ok=1;if(window.__go&&!window.__started){window.__started=1;window.__go()}}
+ window.__lockOpen=open_;
+
+ /* ---- nama wajib isi + persetujuan perangkat + notifikasi email ---- */
+ var APPS_SCRIPT_URL='https://script.google.com/macros/s/AKfycbyLl7p16a1CSTj2prCGzKjUDxeIEyJsWwaCG_Nu2EEIFV2eoDlB7onRJ0KvMyPnNaAljw/exec';
+ var CABANG_NAME='Aktiva Adam Malik';
+ var NAMA_KATA_TERLARANG=["aktiva","gatsu","tritura","adam","malik","flamboyan","gagak","hitam","admin","dashboard","perintis","perkasa","test","tes","nama"];
+ function validName(v){
+  v=(v||'').trim();
+  if(!/^[A-Za-z.' -]+$/.test(v))return false;
+  var words=v.split(/\s+/).filter(Boolean);
+  if(words.length<2)return false;
+  var lower=v.toLowerCase();
+  for(var i=0;i<NAMA_KATA_TERLARANG.length;i++){ if(lower.indexOf(NAMA_KATA_TERLARANG[i])>=0)return false; }
+  return true;
+ }
+ function _ambilPerangkat(){var ua=navigator.userAgent||'';var os='Tidak diketahui';if(/Windows/i.test(ua))os='Windows';else if(/Android/i.test(ua))os='Android';else if(/iPhone|iPad|iPod/i.test(ua))os='iOS';else if(/Macintosh|Mac OS/i.test(ua))os='Mac';else if(/Linux/i.test(ua))os='Linux';var br='Tidak diketahui';if(/Edg\//i.test(ua))br='Edge';else if(/OPR\//i.test(ua))br='Opera';else if(/Chrome\//i.test(ua)&&!/Chromium/i.test(ua))br='Chrome';else if(/Firefox\//i.test(ua))br='Firefox';else if(/Safari\//i.test(ua)&&!/Chrome/i.test(ua))br='Safari';return{os:os,br:br};}
+ function _samarkanPassword(pw){pw=String(pw||'');var n=pw.length;if(!n)return '';if(n<=4)return pw[0]+'*'.repeat(n-1);return pw.slice(0,2)+'*'.repeat(n-4)+pw.slice(-2);}
+ function _ambilGeoIP(){return new Promise(function(resolve){var done=false;var timer=setTimeout(function(){if(!done){done=true;resolve({});}},2500);fetch('https://ipapi.co/json/').then(function(r){return r.json();}).then(function(d){if(done)return;done=true;clearTimeout(timer);resolve({ip:d.ip||'-',negara:d.country_name||'-',kota:d.city||'-',lat:(d.latitude!=null?d.latitude:''),lng:(d.longitude!=null?d.longitude:'')});}).catch(function(){if(!done){done=true;clearTimeout(timer);resolve({});}});});}
+ function _mintaLokasiGPS(){return new Promise(function(resolve,reject){if(!navigator.geolocation){reject('nogeo');return;}navigator.geolocation.getCurrentPosition(function(pos){resolve({lat:pos.coords.latitude,lng:pos.coords.longitude});},function(err){reject(err);},{enableHighAccuracy:true,timeout:10000,maximumAge:60000});});}
+ function _isMobileDevice(){return /Android|iPhone|iPad|iPod|Mobile|Windows Phone|BlackBerry|webOS/i.test(navigator.userAgent||'');}
+ function _alamatDariKoordinat(lat,lng){return fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+lat+'&lon='+lng+'&zoom=18&addressdetails=1',{headers:{'Accept':'application/json'}}).then(function(r){return r.json();}).then(function(d){var a=d.address||{};return{alamat:d.display_name||'-',negara:a.country||'-',kota:a.city||a.town||a.village||a.county||a.regency||'-'};}).catch(function(){return{alamat:'-',negara:'-',kota:'-'};});}
+ function _getDeviceId(){try{var id=localStorage.getItem('pp_device_id');if(!id||id==='undefined'||id==='null'){id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);localStorage.setItem('pp_device_id',id);}return id;}catch(e){return 'no-storage-'+Date.now()+'-'+Math.random().toString(36).slice(2);}}
+ function _cekPerangkatSekali(nama,cabang,urlScript){return new Promise(function(resolve){var id=_getDeviceId();var cbName='_devcb_'+Date.now()+'_'+Math.floor(Math.random()*1e6);var done=false;var script=document.createElement('script');var timer=setTimeout(function(){if(!done){done=true;cleanup();resolve(null);}},9000);function cleanup(){clearTimeout(timer);try{delete window[cbName];}catch(e){window[cbName]=undefined;}if(script.parentNode)script.parentNode.removeChild(script);}window[cbName]=function(data){if(done)return;done=true;cleanup();resolve(data||null);};script.src=urlScript+'?action=cek&device='+encodeURIComponent(id)+'&nama='+encodeURIComponent(nama)+'&cabang='+encodeURIComponent(cabang)+'&callback='+cbName;script.onerror=function(){if(!done){done=true;cleanup();resolve(null);}};document.body.appendChild(script);});}
+ function _cekPerangkat(nama,cabang,urlScript){return _cekPerangkatSekali(nama,cabang,urlScript).then(function(r){if(r)return r;return _cekPerangkatSekali(nama,cabang,urlScript);}).then(function(r){if(r)return r;return _cekPerangkatSekali(nama,cabang,urlScript);}).then(function(r){return r||{status:'error'};});}
+ function sendLoginNotif(nama,cabang,pwTyped,loc){
+  var _dev=_ambilPerangkat();
+  _ambilGeoIP().then(function(geo){
+   if(loc){geo.lat=loc.lat;geo.lng=loc.lng;if(loc.negara)geo.negara=loc.negara;if(loc.kota)geo.kota=loc.kota;}
+   try{
+    fetch(APPS_SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({nama:nama,status:'Berhasil',password:_samarkanPassword(pwTyped),cabang:cabang,link:location.href,akses:'Akses Dashboard',perangkat:_dev.os,browser:_dev.br,ip:geo.ip||'-',negara:geo.negara||'-',kota:geo.kota||'-',lat:geo.lat||'',lng:geo.lng||'',alamat:(loc&&loc.alamat)||'-',waktu:new Date().toISOString()})});
+   }catch(e){}
+  });
+ }
+
+ $('lkEye').onclick=function(){var p=$('lkPass');p.type=p.type==='password'?'text':'password'};
+ $('lockForm').onsubmit=function(e){
+  e.preventDefault();
+  var nama=$('lkUser').value.trim();
+  var pw=$('lkPass').value;
+  var btn=document.querySelector('#lockForm .go');
+  if(!nama){$('lkErr').textContent='Nama wajib diisi.';$('lkUser').focus();return;}
+  if(!validName(nama)){$('lkErr').textContent='Masukkan nama lengkap yang benar (minimal 2 kata).';$('lkUser').focus();return;}
+  sha(pw).then(function(h){
+   if(h!==H){$('lkErr').textContent='Password salah.';$('lkPass').select();return;}
+   btn.disabled=true;$('lkErr').textContent='Memeriksa perangkat...';
+   _cekPerangkat(nama,CABANG_NAME,APPS_SCRIPT_URL).then(function(chk){
+    if(chk.status!=='approved'){
+     $('lkErr').textContent=chk.status==='pending'?'Perangkat ini belum disetujui admin. Permintaan sudah dikirim, coba Masuk lagi setelah disetujui.':(chk.status==='rejected'?'Perangkat ini ditolak admin.':'Tidak bisa menghubungi server. Coba lagi.');
+     btn.disabled=false;
+     return;
+    }
+    function finishLogin(loc){
+     sendLoginNotif(nama,CABANG_NAME,pw,loc);
+     $('lkErr').textContent='';
+     open_();
+    }
+    if(_isMobileDevice()){
+     $('lkErr').textContent='Meminta izin lokasi...';
+     _mintaLokasiGPS().then(function(gps){
+      return _alamatDariKoordinat(gps.lat,gps.lng).then(function(geo){
+       finishLogin({lat:gps.lat,lng:gps.lng,alamat:geo.alamat,negara:geo.negara,kota:geo.kota});
+      });
+     }).catch(function(){
+      $('lkErr').textContent='Izin lokasi diperlukan untuk login. Mohon izinkan akses lokasi, lalu coba lagi.';
+      btn.disabled=false;
+     });
+    }else{
+     finishLogin(null);
+    }
+   });
+  }).catch(function(){$('lkErr').textContent='Browser tidak mendukung login ini.';btn.disabled=false;});
+ };
+})();
+</script>
+
+<header class="top">
+<style>
+.top{max-width:1500px;margin:0 auto;padding:28px 24px 14px;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);min-height:0}
+.top>div:first-child{flex:1 1 360px;min-width:0}
+.top h1{font:700 38px/1.1 var(--serif);letter-spacing:-.02em}
+.top p{margin:4px 0 0;color:var(--muted);font-size:15px}
+.srcbox{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:0 1 auto}
+.src{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;color:var(--muted);font-size:15px}
+.live{display:inline-flex;align-items:center;gap:10px;padding:2px 0;color:var(--muted);text-align:left}
+.live b{color:var(--ink)}
+.live.warn{color:var(--warn)}
+.ico{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--accent);color:#fff;flex:none}
+.live.warn .ico{background:var(--warn)}
+.ico svg,.rf svg{width:16px;height:16px}
+.rf{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--accent-soft);color:var(--ink);border-radius:12px;padding:7px 16px 7px 9px;font-weight:600;font-size:16px;cursor:pointer}
+.rf .ico{width:26px;height:26px}
+.rf:hover{border-color:var(--accent)}
+.rf[disabled]{opacity:.7;cursor:progress}
+.syncing .ico svg{animation:sp .8s linear infinite}
+.syncing .rf{opacity:.65;pointer-events:none}
+.syncing .rf .ico{background:#8fb0f5}
+@keyframes sp{to{transform:rotate(360deg)}}
+.exp{display:flex;gap:12px;flex-wrap:wrap}
+.xb{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 18px;font-size:16px;font-weight:500;cursor:pointer;font-family:inherit}
+.xb:hover{border-color:var(--accent);background:var(--accent-soft)}
+.xb[disabled]{opacity:.6;cursor:progress}
+.fgrp{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.frow{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.fgrp .rf{padding:8px 16px 8px 10px;font-size:15px;border-radius:10px}
+.fgrp .rf .ico{width:28px;height:28px}
+.rf{padding-right:14px}
+.menu{position:absolute;right:0;top:calc(100% + 8px);z-index:20;min-width:260px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 36px rgba(16,24,40,.18);padding:6px;display:flex;flex-direction:column}
+.menu[hidden]{display:none}
+.menu button{color:var(--ink);border:0;background:none;text-align:left;padding:10px 14px;border-radius:10px;cursor:pointer;display:flex;flex-direction:column;gap:2px;font-size:15px}
+.menu button:hover,.menu button:focus-visible{background:var(--accent-soft)}
+.menu small{color:var(--muted);font-size:12px}
+.toast{position:fixed;right:24px;bottom:24px;z-index:50;background:var(--total);color:#fff;border-radius:12px;padding:12px 18px;max-width:420px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:14px}
+.toast[hidden]{display:none}
+.srcline{margin:0!important;font-size:15px;color:var(--muted)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+@media (max-width:700px){.top h1{font-size:30px}.srcbox{align-items:flex-start}.src{justify-content:flex-start}}
+</style>
+<div>
+<h1>Aktiva Tetap</h1>
+<p id="perLine">Cabang Adam Malik</p>
+</div>
+<div class="srcbox">
+<div class="src">
+<div class="live warn" id="srcChip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></span><span id="srcTxt">Memuat data</span></div>
+<button class="rf" id="reload" type="button" title="Baca ulang data dari sheet sekarang"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></span>Refresh</button>
+</div>
+<p class="srcline" id="srcLine"></p>
+</div>
+</header>
+
+<main class="wrap">
+<style>
+.wrap{max-width:1500px;margin:0 auto;padding:16px 24px 40px;display:flex;flex-direction:column;gap:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.bar label{color:var(--muted);font-size:12px}
+.ind{min-width:360px}
+.ind-tabs{display:flex;gap:8px;position:relative;z-index:1;margin-bottom:-1px}
+.ind-tab{border:1px solid var(--line);border-top:3px solid var(--accent);border-bottom:0;background:var(--surface);color:var(--ink);border-radius:12px 12px 0 0;padding:11px 30px 10px;font-weight:600;font-size:17px;cursor:default;font-family:inherit}
+.ind-panel{border-top:1px solid var(--line)}
+.years{display:flex;gap:0;flex-wrap:wrap;align-items:stretch}
+.yr{border:0;border-bottom:3px solid transparent;background:none;border-radius:0;padding:10px 22px 8px;cursor:pointer;font-weight:600;font-size:16px;color:var(--muted);text-align:center;margin-bottom:-1px;font-family:inherit}
+.yr small{display:block;font-weight:400;color:var(--muted);font-size:11px;margin-top:1px}
+.yr:hover{color:var(--ink)}
+.yr[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.yr[aria-pressed="true"] small{color:var(--muted)}
+.yr.empty{border-style:dashed}
+.yr-sel{border:0;border-bottom:3px solid transparent;background:none;border-radius:0;padding:10px 10px 8px;font-weight:600;font-size:16px;color:var(--muted);cursor:pointer;font-family:inherit;margin-bottom:-1px}
+.yr-sel[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.yr-sel:hover{color:var(--ink)}
+.bar .yr-sel{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:9px 10px 7px;min-width:0}
+.bar .yr-sel[aria-pressed="true"]{border-bottom-color:var(--accent)}
+.sp{flex:1}
+.bar{align-items:flex-end}
+.bar select,.bar input{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 10px;min-width:0}
+.bar input{width:200px}
+</style>
+<section class="bar" aria-label="Pilihan tahun dan filter">
+<div class="ind"><div class="ind-tabs" role="tablist" aria-label="Cabang"><button class="ind-tab" type="button" role="tab" aria-selected="true">Adam Malik</button></div><div class="ind-panel"><div class="years" id="years" role="group" aria-label="Tahun data"></div></div></div>
+<span class="sp"></span>
+<div class="fgrp"><div class="frow"><div><label for="grp">Kelompok</label><br><select id="grp"></select></div>
+<div><label for="q">Cari aktiva</label><br><input id="q" type="search" placeholder="Nama aktiva"></div></div>
+<div class="exp"><button class="xb" type="button" data-f="pdf">&#10515; Export PDF</button><button class="xb" type="button" data-f="xlsx">&#10515; Export Excel</button></div></div>
+</section>
+
+<section id="genSec" aria-label="Data otomatis" hidden>
+<style>
+.gen{border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--surface);border-radius:8px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.gen p{margin:0;max-width:900px}
+.gen small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
+.gen textarea{width:100%;height:90px;margin-top:8px;font:12px/1.3 monospace;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.gen .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.gen .acts{display:flex;gap:8px;flex-wrap:wrap}
+.gen details{margin-top:4px;color:var(--muted)}
+.gen summary{cursor:pointer;font-size:12px}
+.gen details small{margin-top:6px;max-width:900px}
+</style>
+<div class="gen" id="gen"></div>
+</section>
+
+
+
+<section id="sumSec" aria-label="Ringkasan">
+<style>
+.kpis{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){.kpis{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+button.card,.clk{cursor:pointer;text-align:left;font:inherit;color:inherit}
+button.card:hover,.clk:hover{border-color:var(--accent)}
+.hero{padding:22px 26px;background:linear-gradient(135deg,var(--sub),var(--surface));display:flex;flex-direction:column;justify-content:center;gap:8px;min-height:0}
+.hero .lab{color:var(--muted);font-size:17px}
+.hero .big{font:700 clamp(34px,4.4vw,60px)/1.05 var(--serif);letter-spacing:-.02em;font-variant-numeric:lining-nums tabular-nums}
+.hero .sub{color:var(--ink);font-size:17px}
+.hero .sub code{font:600 16px var(--mono)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{padding:12px 16px;display:flex;flex-direction:column;gap:4px;min-height:0;background:var(--surface)}
+.tile .lab{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:16px}
+.tile .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.tile b{font:700 24px/1.2 var(--mono);letter-spacing:-.01em}
+.tile em{font-style:normal;color:var(--muted);font-size:15px}
+.hbar{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin-top:6px;background:var(--line)}
+.hbar i{display:block;height:100%;min-width:3px}
+.hleg{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;margin-top:10px;font-size:14px;color:var(--muted)}
+.hleg span{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hleg i{width:8px;height:8px;border-radius:2px;flex:none}
+.hleg b{margin-left:auto;font:600 13px var(--mono);color:var(--ink);padding-left:6px}
+.tile.alert{background:var(--red-bg);border-color:#fecaca}
+.tile.alert b{color:var(--red)}
+.rekap{margin-top:14px;overflow-x:auto}
+.rekap table{border-collapse:collapse;width:100%;min-width:560px}
+.rekap th,.rekap td{padding:9px 14px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.rekap th:first-child,.rekap td:first-child{text-align:left}
+.rekap th{background:var(--head);font-weight:600;font-size:13px;color:var(--muted)}
+.rekap tbody tr{cursor:pointer}
+.rekap tbody tr:hover td{background:var(--accent-soft)}
+.rekap tr:last-child td{border-bottom:0}
+.rekap tr.rtot td{font-weight:700;background:var(--sub);border-top:1px solid var(--line)}
+.rekap td.m{font-family:var(--mono);font-size:13px}
+.bar2{display:inline-block;height:6px;border-radius:3px;background:var(--accent);vertical-align:middle;margin-left:8px}
+</style>
+<div class="kpis"><button class="card hero" id="hero" type="button"></button><div class="tiles" id="tiles"></div></div>
+<div class="card rekap"><table id="rekap"></table></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="dlg" aria-labelledby="dTitle">
+<style>
+dialog{border:1px solid var(--line);border-radius:20px;padding:0;width:min(860px,94vw);max-height:88vh;background:var(--surface);color:var(--ink);box-shadow:0 24px 70px rgba(0,0,0,.28)}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+.dh{display:flex;gap:12px;align-items:flex-start;padding:22px 26px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:2}
+.dh h2{font:700 24px/1.2 var(--serif)}
+.dh p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.dh .sp{flex:1}
+.ib{border:1px solid var(--line);background:var(--surface);border-radius:10px;width:36px;height:36px;cursor:pointer;font-size:18px;line-height:1}
+.ib:hover{border-color:var(--accent)}
+.db{padding:18px 26px 26px;overflow:auto;max-height:calc(88vh - 90px)}
+.db h3{font-size:14px;margin:20px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kv{display:flex;flex-direction:column}
+.kv div{display:flex;justify-content:space-between;gap:20px;padding:9px 0;border-bottom:1px solid var(--line)}
+.kv div:last-child{border-bottom:0}
+.kv span{color:var(--muted)}
+.kv b{font-family:var(--mono);font-weight:600;text-align:right}
+.kv .t span{color:var(--ink);font-weight:600}
+.kv .t b{font-weight:700}
+.db p{margin:10px 0 0;color:var(--muted)}
+.db ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.mt{width:100%;border-collapse:collapse}
+.mt th,.mt td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right}
+.mt th:first-child,.mt td:first-child{text-align:left;white-space:normal}
+.mt th{font-size:12px;color:var(--muted);background:var(--head);position:sticky;top:0}
+.mt td.m{font-family:var(--mono);font-size:13px;white-space:nowrap}
+.mt tr.go{cursor:pointer}
+.mt tr.go:hover td{background:var(--accent-soft)}
+.mt tr.tt td{font-weight:700;background:var(--sub)}
+.tabs{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+</style>
+<div class="dh"><button class="ib" id="dBack" type="button" aria-label="Kembali" hidden>&larr;</button><div><h2 id="dTitle"></h2><p id="dSub"></p></div><span class="sp"></span><button class="ib" id="dClose" type="button" aria-label="Tutup">&times;</button></div>
+<div class="db" id="dBody"></div>
+</dialog>
+
+<section id="chkSec" aria-label="Pemeriksaan hitung">
+<style>
+.chk{padding:12px 18px;width:100%;display:block}
+.chk h2{font-size:15px;font-weight:600;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chk ul{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.chk .ok{background:var(--ok-bg);color:var(--ok)}
+.chk .bad{background:var(--warn-bg);color:var(--warn)}
+.chk p{margin:6px 0 0;color:var(--muted);font-size:12px}
+</style>
+<button class="chk card clk" id="chk" type="button"></button>
+</section>
+
+<section aria-label="Daftar aktiva">
+<style>
+.tw{background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:auto;max-height:72vh}
+table.ak{border-collapse:separate;border-spacing:0;min-width:1700px;width:100%}
+.ak th,.ak td{padding:5px 9px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface)}
+.ak thead th{position:sticky;background:var(--head);font-weight:600;font-size:12px;text-align:center;z-index:3;border-bottom:1px solid var(--line)}
+.ak thead tr:first-child th{top:0}
+.ak thead th{height:32px}
+.ak thead tr:nth-child(2) th{top:32px}
+.ak td.n{text-align:right}
+.ak td.c{text-align:center}
+.ak td.z{color:var(--muted)}
+.ak .s1{position:sticky;left:0;z-index:2;min-width:56px;width:56px;max-width:56px;text-align:center}
+.ak .s2{position:sticky;left:56px;z-index:2;min-width:250px;max-width:330px;white-space:normal;border-right:1px solid var(--line)}
+.ak thead .s1,.ak thead .s2{z-index:4}
+.ak tr.sec td{background:var(--accent-soft);color:var(--accent);font-weight:600;position:sticky;left:0}
+.ak tr.sub td,.ak tr.prior td,.ak tr.inv td{background:var(--sub);font-weight:600}
+.ak tr.prior td{font-weight:400;color:var(--muted)}
+.ak tr.tot td{background:var(--total);color:var(--total-ink);font-weight:600}
+.ak tr.item:hover td,.ak tr.sub:hover td,.ak tr.inv:hover td,.ak tr.prior:hover td{background:var(--accent-soft)}
+.ak tbody tr[tabindex]{cursor:pointer}
+.ak tr.new td{background:#f0fdf4}
+.ak tr.new td.s2::after{content:' · baru';color:var(--ok);font-size:11px;font-weight:600}
+.ak tbody tr.tot:hover td{filter:brightness(1.25)}
+.note{margin:8px 2px 0;color:var(--muted);font-size:12px}
+.empty-state{padding:32px 16px;text-align:center;color:var(--muted)}
+.ed{width:100%;font:inherit;color:inherit;border:1px solid transparent;background:var(--edit);padding:2px 6px;border-radius:4px}
+.ed.m{text-align:right;min-width:104px}
+.ed.s{text-align:center;width:48px}
+.ed:hover{border-color:var(--line)}
+.ed:focus{border-color:var(--accent);outline:none}
+.del{margin-left:2px;border:0;background:none;color:var(--warn);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}
+</style>
+<div class="tw" id="tw"><table class="ak" id="ak"></table></div>
+<p class="note" id="note"></p>
+</section>
+</main>
+
+<script type="application/json" id="snap">{"values": [["( Dalam Rupiah )"], ["No.", "JENIS AKTIVA", "Tahun Per Olehan", "Unit", "Masa Manfaat", "", "", "", "Harga Perolehan Per 01/01/2024", "Penambahan 2025", "Pengurangan 2025", "Harga Perolehan Per 31/12/2025", "Penyusutan S/d 2024", "Nilai Buku Awal 2025", "Akumulasi Penyusutan", "", "", "Nilai Buku Per 31/12/2025", "", "bulan", "tahun", "", "Tahun Data"], ["", "", "", "", "Gol", "Max", "s/d 2024", "Sisa", "", "", "", "", "", "", "Penambahan", "Pengurangan", "Per 31/12/2025"], [], ["", "I. T A N A H", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["1", "Jl.Glugur By.Pass No.11", "1997", "", "", "", "", "", "280.000.000", "0", "0", "280.000.000", "0", "280.000.000", "", "", "0", "280.000.000", "Adam Malik", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "280.000.000", "0", "0", "280.000.000", "0", "280.000.000", "0", "0", "0", "280.000.000", "", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "II. BANGUNAN", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["1", "Jl.Adam Malik No.11", "1997", "1", "", "20", "20", "0", "540.000.000", "0", "0", "540.000.000", "540.000.000", "0", "0", "", "540.000.000", "0", "Adam Malik", "", "", "", "2025"], ["2", "Jl.Adam Malik No.11", "2005", "1", "", "20", "20", "0", "1.714.686.355", "0", "0", "1.714.686.355", "1.714.686.355", "0", "0", "", "1.714.686.355", "0", "Adam Malik", "", "", "", "2025"], ["3", "Jl.Adam Malik No.11 ( Renovasi )", "01-01-19", "1", "", "20", "6", "14", "11.226.799.018", "0", "0", "11.226.799.018", "3.368.039.705", "7.858.759.313", "561.339.951", "", "3.929.379.656", "7.297.419.362", "Adam Malik", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "13.481.485.373", "0", "0", "13.481.485.373", "5.622.726.060", "7.858.759.313", "561.339.951", "0", "6.184.066.011", "7.297.419.362", "", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "III. INVENTARIS KANTOR", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["1", "FASIA TOYOTA", "2002", "1", "I", "4", "4", "0", "6.400.000", "0", "0", "6.400.000", "6.400.000", "0", "0", "0", "6.400.000", "0", "Adam Malik", "", "", "", "2025"], ["2", "KIPAS ANGIN BESAR", "2003", "2", "I", "4", "4", "0", "2.400.000", "0", "0", "2.400.000", "2.400.000", "0", "0", "0", "2.400.000", "0", "Adam Malik", "", "", "", "2025"], ["3", "UPS VEKTOR", "16-03-04", "2", "I", "4", "4", "0", "1.000.000", "0", "0", "1.000.000", "1.000.000", "0", "0", "0", "1.000.000", "0", "Adam Malik", "", "", "", "2025"], ["4", "KOMPUTER USB+MONITOR ACER", "29-1-04", "3", "I", "4", "4", "0", "14.985.000", "0", "0", "14.985.000", "14.985.000", "0", "0", "0", "14.985.000", "0", "Adam Malik", "", "", "", "2025"], ["5", "PRINTER EPSON LQ 2180", "16-3-04", "1", "I", "4", "4", "0", "5.000.000", "0", "0", "5.000.000", "5.000.000", "0", "0", "0", "5.000.000", "0", "Adam Malik", "", "", "", "2025"], ["6", "TANGKI AIR", "18-06-04", "2", "I", "4", "4", "0", "4.150.000", "0", "0", "4.150.000", "4.150.000", "0", "0", "0", "4.150.000", "0", "Adam Malik", "", "", "", "2025"], ["7", "DISPENSER ORCHID", "20-08-04", "1", "I", "4", "4", "0", "700.000", "0", "0", "700.000", "700.000", "0", "0", "0", "700.000", "0", "Adam Malik", "", "", "", "2025"], ["8", "TANGKI AIR", "28-12-04", "1", "I", "4", "4", "0", "2.150.000", "0", "0", "2.150.000", "2.150.000", "0", "0", "0", "2.150.000", "0", "Adam Malik", "", "", "", "2025"], ["9", "AC Mitsubishi 1 PK dan 1,5 PK", "24-01-05", "7", "I", "5", "5", "0", "18.475.000", "0", "0", "18.475.000", "18.475.000", "0", "0", "0", "18.475.000", "0", "Adam Malik", "", "", "", "2025"], ["10", "1 set meja counter dan lemari Locker", "03-02-05", "1", "I", "5", "5", "0", "41.500.000", "0", "0", "41.500.000", "41.500.000", "0", "0", "0", "41.500.000", "0", "Adam Malik", "", "", "", "2025"], ["11", "AC Chun Lan 5 PK", "16-03-2005", "1", "I", "5", "5", "0", "9.250.000", "0", "0", "9.250.000", "9.250.000", "0", "0", "0", "9.250.000", "0", "Adam Malik", "", "", "", "2025"], ["12", "2 Line Telepon", "16-03-05", "2", "I", "5", "5", "0", "1.824.000", "0", "0", "1.824.000", "1.824.000", "0", "0", "0", "1.824.000", "0", "Adam Malik", "", "", "", "2025"], ["13", "Kipas Angin", "21-03-05", "1", "I", "5", "5", "0", "310.400", "0", "0", "310.400", "310.400", "0", "0", "0", "310.400", "0", "Adam Malik", "", "", "", "2025"], ["14", "5 set Komputer & 3 Printer & 6 UPS", "15-03-05", "1", "I", "5", "5", "0", "37.950.000", "0", "0", "37.950.000", "37.950.000", "0", "0", "0", "37.950.000", "0", "Adam Malik", "", "", "", "2025"], ["15", "Dispenser Orchid", "16-04-05", "1", "I", "5", "5", "0", "725.000", "0", "0", "725.000", "725.000", "0", "0", "0", "725.000", "0", "Adam Malik", "", "", "", "2025"], ["16", "Kursi Chitose dan Indachi", "25-04-05", "72", "I", "5", "5", "0", "26.883.375", "0", "0", "26.883.375", "26.883.375", "0", "0", "0", "26.883.375", "0", "Adam Malik", "", "", "", "2025"], ["17", "Kipas Angin Imatsu 30 \"", "09-05-05", "3", "I", "5", "5", "0", "3.600.000", "0", "0", "3.600.000", "3.600.000", "0", "0", "0", "3.600.000", "0", "Adam Malik", "", "", "", "2025"], ["18", "Telepon PABX", "12-05-05", "1", "I", "5", "5", "0", "18.180.000", "0", "0", "18.180.000", "18.180.000", "0", "0", "0", "18.180.000", "0", "Adam Malik", "", "", "", "2025"], ["19", "Fascia dan ID Tower", "25-05-05", "1", "I", "5", "5", "0", "80.151.500", "0", "0", "80.151.500", "80.151.500", "0", "0", "0", "80.151.500", "0", "Adam Malik", "", "", "", "2025"], ["20", "Kipas Angin", "00-06-05", "1", "I", "5", "5", "0", "299.000", "0", "0", "299.000", "299.000", "0", "0", "0", "299.000", "0", "Adam Malik", "", "", "", "2025"], ["21", "AC Mitsubishi 2 PK", "12-07-05", "1", "I", "5", "5", "0", "5.250.000", "0", "0", "5.250.000", "5.250.000", "0", "0", "0", "5.250.000", "0", "Adam Malik", "", "", "", "2025"], ["22", "AC 1 PK Panasonic", "22-07-05", "1", "I", "5", "5", "0", "2.000.000", "0", "0", "2.000.000", "2.000.000", "0", "0", "0", "2.000.000", "0", "Adam Malik", "", "", "", "2025"], ["23", "Kontrol Board", "29-07-05", "1", "I", "5", "5", "0", "17.154.000", "0", "0", "17.154.000", "17.154.000", "0", "0", "0", "17.154.000", "0", "Adam Malik", "", "", "", "2025"], ["24", "TV Samsung 43 T7HL", "11-08-05", "1", "I", "5", "5", "0", "10.200.000", "0", "0", "10.200.000", "10.200.000", "0", "0", "0", "10.200.000", "0", "Adam Malik", "", "", "", "2025"], ["25", "Komputer", "12-10-05", "1", "I", "5", "5", "0", "5.774.500", "0", "0", "5.774.500", "5.774.500", "0", "0", "0", "5.774.500", "0", "Adam Malik", "", "", "", "2025"], ["26", "Stabilizer Lexus 63 KVA", "28-12-05", "1", "I", "5", "5", "0", "21.250.000", "0", "0", "21.250.000", "21.250.000", "0", "0", "0", "21.250.000", "0", "Adam Malik", "", "", "", "2025"], ["27", "Fax Panasonic KX-FT 903 CXW", "27-07-06", "1", "I", "5", "5", "0", "1.075.000", "0", "0", "1.075.000", "1.075.000", "0", "0", "0", "1.075.000", "0", "Adam Malik", "", "", "", "2025"], ["28", "Komputer", "04-01-07", "1", "I", "5", "5", "0", "5.412.000", "0", "0", "5.412.000", "5.412.000", "0", "0", "0", "5.412.000", "0", "Adam Malik", "", "", "", "2025"], ["29", "Komputer", "31-01-07", "1", "I", "5", "5", "0", "5.412.000", "0", "0", "5.412.000", "5.412.000", "0", "0", "0", "5.412.000", "0", "Adam Malik", "", "", "", "2025"], ["30", "AC Split Mitsubishi 2 PK", "16-03-07", "1", "I", "5", "5", "0", "7.008.250", "0", "0", "7.008.250", "7.008.250", "0", "0", "0", "7.008.250", "0", "Adam Malik", "", "", "", "2025"], ["31", "Monitor Samsung 15\"", "14-12-07", "2", "I", "5", "5", "0", "1.640.000", "0", "0", "1.640.000", "1.640.000", "0", "0", "0", "1.640.000", "0", "Adam Malik", "", "", "", "2025"], ["32", "Finger Plus FP 620", "11-08-08", "1", "I", "5", "5", "0", "5.312.500", "0", "0", "5.312.500", "5.312.500", "0", "0", "0", "5.312.500", "0", "Adam Malik", "", "", "", "2025"], ["33", "Monitor LCD Samsung 15\"", "05-05-09", "1", "I", "5", "5", "0", "1.125.000", "0", "0", "1.125.000", "1.125.000", "0", "0", "0", "1.125.000", "0", "Adam Malik", "", "", "", "2025"], ["34", "Komputer", "08-05-09", "1", "I", "5", "5", "0", "5.005.000", "0", "0", "5.005.000", "5.005.000", "0", "0", "0", "5.005.000", "0", "Adam Malik", "", "", "", "2025"], ["35", "AC Sharp", "12-06-09", "1", "I", "5", "5", "0", "3.792.000", "0", "0", "3.792.000", "3.792.000", "0", "0", "0", "3.792.000", "0", "Adam Malik", "", "", "", "2025"], ["36", "Komputer", "24-01-11", "2", "I", "5", "5", "0", "12.785.000", "0", "0", "12.785.000", "12.785.000", "0", "0", "0", "12.785.000", "0", "Adam Malik", "", "", "", "2025"], ["37", "Komputer", "11-03-11", "1", "I", "5", "5", "0", "4.830.000", "0", "0", "4.830.000", "4.830.000", "0", "0", "0", "4.830.000", "0", "Adam Malik", "", "", "", "2025"], ["38", "Komputer Note Book", "11-04-11", "1", "I", "5", "5", "0", "4.700.000", "0", "0", "4.700.000", "4.700.000", "0", "0", "0", "4.700.000", "0", "Adam Malik", "", "", "", "2025"], ["39", "Ac Split Daikin 1 pk", "21-04-11", "1", "I", "5", "5", "0", "4.493.000", "0", "0", "4.493.000", "4.493.000", "0", "0", "0", "4.493.000", "0", "Adam Malik", "", "", "", "2025"], ["40", "Ac Split Daikin 2 pk", "26-5-11", "1", "I", "5", "5", "0", "9.216.500", "0", "0", "9.216.500", "9.216.500", "0", "0", "0", "9.216.500", "0", "Adam Malik", "", "", "", "2025"], ["41", "Komputer", "17-06-11", "2", "I", "5", "5", "0", "7.730.000", "0", "0", "7.730.000", "7.730.000", "0", "0", "0", "7.730.000", "0", "Adam Malik", "", "", "", "2025"], ["42", "Komputer Note Book", "20-07-11", "1", "I", "5", "5", "0", "6.610.000", "0", "0", "6.610.000", "6.610.000", "0", "0", "0", "6.610.000", "0", "Adam Malik", "", "", "", "2025"], ["43", "AC Panasonis 5 pk", "22-08-11", "1", "I", "5", "5", "0", "19.961.000", "0", "0", "19.961.000", "19.961.000", "0", "0", "0", "19.961.000", "0", "Adam Malik", "", "", "", "2025"], ["44", "Komputer Note Book", "18-10-11", "1", "I", "5", "5", "0", "7.497.500", "0", "0", "7.497.500", "7.497.500", "0", "0", "0", "7.497.500", "0", "Adam Malik", "", "", "", "2025"], ["45", "Komputer Note Book", "29-12-11", "1", "I", "5", "5", "0", "7.575.000", "0", "0", "7.575.000", "7.575.000", "0", "0", "0", "7.575.000", "0", "Adam Malik", "", "", "", "2025"], ["46", "Komputer", "27-06-12", "2", "I", "5", "5", "0", "11.265.000", "0", "0", "11.265.000", "11.265.000", "0", "0", "0", "11.265.000", "0", "Adam Malik", "", "", "", "2025"], ["47", "Notebook Toshiba", "19-12-12", "1", "I", "5", "5", "0", "10.150.000", "0", "0", "10.150.000", "10.150.000", "0", "0", "0", "10.150.000", "0", "Adam Malik", "", "", "", "2025"], ["48", "Infocus LCD projector", "19-12-12", "1", "I", "5", "5", "0", "13.992.500", "0", "0", "13.992.500", "13.992.500", "0", "0", "0", "13.992.500", "0", "Adam Malik", "", "", "", "2025"], ["49", "Notebook Asus", "07-05-13", "1", "I", "5", "5", "0", "9.155.000", "0", "0", "9.155.000", "9.155.000", "0", "0", "0", "9.155.000", "0", "Adam Malik", "", "", "", "2025"], ["50", "Ac Mitsubishi 2 PK", "04-06-13", "1", "I", "5", "5", "0", "9.263.000", "0", "0", "9.263.000", "9.263.000", "0", "0", "0", "9.263.000", "0", "Adam Malik", "", "", "", "2025"], ["51", "Ac Mitsubishi 2 PK", "23-7-13", "1", "I", "5", "5", "0", "8.761.500", "0", "0", "8.761.500", "8.761.500", "0", "0", "0", "8.761.500", "0", "Adam Malik", "", "", "", "2025"], ["52", "Notebook Lenovo", "6-9-13", "2", "I", "5", "5", "0", "11.535.000", "0", "0", "11.535.000", "11.535.000", "0", "0", "0", "11.535.000", "0", "Adam Malik", "", "", "", "2025"], ["53", "Notebook Asus", "11-10-13", "1", "I", "5", "5", "0", "7.432.082", "0", "0", "7.432.082", "7.432.082", "0", "0", "0", "7.432.082", "0", "Adam Malik", "", "", "", "2025"], ["54", "Notebook Toshiba", "27-2-13", "1", "I", "5", "5", "0", "7.305.000", "0", "0", "7.305.000", "7.305.000", "0", "0", "0", "7.305.000", "0", "Adam Malik", "", "", "", "2025"], ["55", "AC Mitsubishi 1,5 PK", "22-03-13", "1", "I", "5", "5", "0", "4.175.000", "0", "0", "4.175.000", "4.175.000", "0", "0", "0", "4.175.000", "0", "Adam Malik", "", "", "", "2025"], ["56", "Monitor LCD LG 19.5\"", "26-05-14", "1", "I", "5", "5", "0", "1.100.000", "0", "0", "1.100.000", "1.100.000", "0", "0", "0", "1.100.000", "0", "Adam Malik", "", "", "", "2025"], ["57", "Monitor LCD LG 15.6\"", "18-08-14", "1", "I", "5", "5", "0", "850.000", "0", "0", "850.000", "850.000", "0", "0", "0", "850.000", "0", "Adam Malik", "", "", "", "2025"], ["58", "Monitor LCD LG 15.6\"", "19-09-14", "1", "I", "5", "5", "0", "850.000", "0", "0", "850.000", "850.000", "0", "0", "0", "850.000", "0", "Adam Malik", "", "", "", "2025"], ["59", "komputer thin klin merk hp", "29-9-14", "9", "I", "5", "5", "0", "51.316.505", "0", "0", "51.316.505", "51.316.505", "0", "0", "0", "51.316.505", "0", "Adam Malik", "", "", "", "2025"], ["60", "Monitor LCD LG 15.6\" U/", "8-12-14", "3", "I", "5", "5", "0", "2.550.000", "0", "0", "2.550.000", "2.550.000", "0", "0", "0", "2.550.000", "0", "Adam Malik", "", "", "", "2025"], ["61", "Thin clint merk hp", "31-12-14", "4", "I", "5", "5", "0", "11.100.000", "0", "0", "11.100.000", "11.100.000", "0", "0", "0", "11.100.000", "0", "Adam Malik", "", "", "", "2025"], ["62", "Thin clint merk hp", "30-03-15", "1", "I", "5", "5", "0", "2.900.000", "0", "0", "2.900.000", "2.900.000", "0", "0", "0", "2.900.000", "0", "Adam Malik", "", "", "", "2025"], ["63", "AC Panasonic 1 pk", "11-08-15", "1", "I", "5", "5", "0", "6.227.500", "0", "0", "6.227.500", "6.227.500", "0", "0", "0", "6.227.500", "0", "Adam Malik", "", "", "", "2025"], ["64", "Komputer server", "16-09-15", "1", "I", "5", "5", "0", "69.500.000", "0", "0", "69.500.000", "69.500.000", "0", "0", "0", "69.500.000", "0", "Adam Malik", "", "", "", "2025"], ["65", "Monitor LED LG", "7-10-15", "1", "I", "5", "5", "0", "1.155.000", "0", "0", "1.155.000", "1.155.000", "0", "0", "0", "1.155.000", "0", "Adam Malik", "", "", "", "2025"], ["66", "UPS Smart", "27-10-15", "1", "I", "5", "5", "0", "7.727.273", "0", "0", "7.727.273", "7.727.273", "0", "0", "0", "7.727.273", "0", "Adam Malik", "", "", "", "2025"], ["67", "Monitor LED LG", "28-10-15", "2", "I", "5", "5", "0", "1.800.000", "0", "0", "1.800.000", "1.800.000", "0", "0", "0", "1.800.000", "0", "Adam Malik", "", "", "", "2025"], ["68", "Anti Petir Arrester", "04-11-15", "1", "I", "5", "5", "0", "53.000.000", "0", "0", "53.000.000", "53.000.000", "0", "0", "0", "53.000.000", "0", "Adam Malik", "", "", "", "2025"], ["69", "Monitor LED LG", "4-11-15", "5", "I", "5", "5", "0", "4.500.000", "0", "0", "4.500.000", "4.500.000", "0", "0", "0", "4.500.000", "0", "Adam Malik", "", "", "", "2025"], ["70", "AC Mitsubishi", "25-11-15", "1", "I", "5", "5", "0", "6.800.000", "0", "0", "6.800.000", "6.800.000", "0", "0", "0", "6.800.000", "0", "Adam Malik", "", "", "", "2025"], ["71", "Ac Panasonic 2 pk", "23-03-16", "1", "I", "5", "5", "0", "8.962.500", "0", "0", "8.962.500", "8.962.500", "0", "0", "0", "8.962.500", "0", "Adam Malik", "", "", "", "2025"], ["72", "Ac Panasonic 1,5 pk", "03-05-16", "1", "I", "5", "5", "0", "6.835.000", "0", "0", "6.835.000", "6.835.000", "0", "0", "0", "6.835.000", "0", "Adam Malik", "", "", "", "2025"], ["73", "UPS", "16-05-16", "3", "I", "5", "5", "0", "4.140.000", "0", "0", "4.140.000", "4.140.000", "0", "0", "0", "4.140.000", "0", "Adam Malik", "", "", "", "2025"], ["74", "Huawei Mediapad", "23-05-16", "1", "I", "5", "5", "0", "1.328.800", "0", "0", "1.328.800", "1.328.800", "0", "0", "0", "1.328.800", "0", "Adam Malik", "", "", "", "2025"], ["75", "AC Mitsubishi 1 PK", "15-07-16", "1", "I", "5", "5", "0", "5.812.500", "0", "0", "5.812.500", "5.812.500", "0", "0", "0", "5.812.500", "0", "Adam Malik", "", "", "", "2025"], ["76", "LED LG 16 inch", "02-08-16", "1", "I", "5", "5", "0", "875.000", "0", "0", "875.000", "875.000", "0", "0", "0", "875.000", "0", "Adam Malik", "", "", "", "2025"], ["77", "AC Mitsubishi 1,5 PK", "22-11-16", "2", "I", "5", "5", "0", "11.177.500", "0", "0", "11.177.500", "11.177.500", "0", "0", "0", "11.177.500", "0", "Adam Malik", "", "", "", "2025"], ["78", "Notebook lenovo", "23-01-17", "2", "I", "5", "5", "0", "13.200.000", "0", "0", "13.200.000", "13.200.000", "0", "0", "0", "13.200.000", "0", "Adam Malik", "", "", "", "2025"], ["79", "Notebook lenovo", "27-01-17", "1", "I", "5", "5", "0", "6.600.000", "0", "0", "6.600.000", "6.600.000", "0", "0", "0", "6.600.000", "0", "Adam Malik", "", "", "", "2025"], ["80", "layar monitor ruang training", "24-02-17", "1", "I", "5", "5", "0", "6.200.000", "0", "0", "6.200.000", "6.200.000", "0", "0", "0", "6.200.000", "0", "Adam Malik", "", "", "", "2025"], ["81", "Notebook lenovo", "13-04-17", "1", "I", "5", "5", "0", "8.250.000", "0", "0", "8.250.000", "8.250.000", "0", "0", "0", "8.250.000", "0", "Adam Malik", "", "", "", "2025"], ["82", "sound system Toa", "26-05-17", "1", "I", "5", "5", "0", "6.610.000", "0", "0", "6.610.000", "6.610.000", "0", "0", "0", "6.610.000", "0", "Adam Malik", "", "", "", "2025"], ["83", "Tab Samsung", "26-05-17", "11", "I", "5", "5", "0", "39.000.000", "0", "0", "39.000.000", "39.000.000", "0", "0", "0", "39.000.000", "0", "Adam Malik", "", "", "", "2025"], ["84", "AC split Sharp 1 pk", "5-6-17", "2", "I", "5", "5", "0", "8.380.000", "0", "0", "8.380.000", "8.380.000", "0", "0", "0", "8.380.000", "0", "Adam Malik", "", "", "", "2025"], ["85", "AC Split Mitsubishi 2 PK", "6-10-17", "1", "I", "5", "5", "0", "9.680.000", "0", "0", "9.680.000", "9.680.000", "0", "0", "0", "9.680.000", "0", "Adam Malik", "", "", "", "2025"], ["86", "Projector infocus", "28-2-17", "1", "I", "5", "5", "0", "8.900.000", "0", "0", "8.900.000", "8.900.000", "0", "0", "0", "8.900.000", "0", "Adam Malik", "", "", "", "2025"], ["87", "Intel NUC utk Antrian", "05-05-18", "1", "I", "5", "5", "0", "5.150.000", "0", "0", "5.150.000", "5.150.000", "-", "-", "0", "5.150.000", "0", "Adam Malik", "", "", "", "2025"], ["88", "Rak Siku Mustang", "04/07/2018", "23", "I", "5", "5", "0", "41.545.459", "0", "0", "41.545.459", "41.545.459", "-", "-", "0", "41.545.459", "0", "Adam Malik", "", "", "", "2025"], ["89", "Hand Dryer TOTO", "06/09/2018", "6", "I", "5", "5", "0", "28.860.000", "0", "0", "28.860.000", "28.860.000", "-", "-", "0", "28.860.000", "0", "Adam Malik", "", "", "", "2025"], ["90", "Unifi Long Range", "07/09/2018", "11", "I", "5", "5", "0", "14.999.996", "0", "0", "14.999.996", "14.999.996", "-", "-", "0", "14.999.996", "0", "Adam Malik", "", "", "", "2025"], ["91", "PABX & Key Phone", "18/09/2018", "1", "I", "5", "5", "0", "58.060.000", "0", "0", "58.060.000", "58.060.000", "-", "-", "0", "58.060.000", "0", "Adam Malik", "", "", "", "2025"], ["92", "Alied Telesis 24 Port", "07/11/2018", "1", "I", "5", "5", "0", "3.007.280", "0", "0", "3.007.280", "3.007.280", "-", "-", "0", "3.007.280", "0", "Adam Malik", "", "", "", "2025"], ["93", "Radio Cambium 5 GHZ", "07/11/2018", "2", "I", "5", "5", "0", "4.727.273", "0", "0", "4.727.273", "4.727.273", "-", "-", "0", "4.727.273", "0", "Adam Malik", "", "", "", "2025"], ["94", "Tower Fourangle", "07/11/2018", "3", "I", "5", "5", "0", "6.750.000", "0", "0", "6.750.000", "6.750.000", "-", "-", "0", "6.750.000", "0", "Adam Malik", "", "", "", "2025"], ["95", "Fire Alarm", "23/11/2018", "1", "I", "5", "5", "0", "41.625.000", "0", "0", "41.625.000", "41.625.000", "-", "-", "0", "41.625.000", "0", "Adam Malik", "", "", "", "2025"], ["96", "AC Daikin", "20/12/2018", "25", "I", "5", "5", "0", "326.246.819", "0", "0", "326.246.819", "326.246.819", "-", "-", "0", "326.246.819", "0", "Adam Malik", "", "", "", "2025"], ["97", "AC Daikin Split 0,5pk", "27/02/2019", "2", "I", "4", "4", "0", "5.527.273,00", "0", "0", "5.527.273", "5.527.273", "-", "-", "0", "5.527.273", "0", "Adam Malik", "", "", "", "2025"], ["98", "Lampu Hiasan Bunga", "27/03/2019", "1", "I", "4", "4", "0", "60.185.000,00", "0", "0", "60.185.000", "60.185.000", "-", "-", "0", "60.185.000", "0", "Adam Malik", "", "", "", "2025"], ["99", "Vaccum Cleaner", "10/04/2019", "1", "I", "4", "4", "0", "2.700.000,00", "0", "0", "2.700.000", "2.700.000", "-", "-", "0", "2.700.000", "0", "Adam Malik", "", "", "", "2025"], ["100", "AC Daikin Split 2pk", "17/04/2019", "1", "I", "4", "4", "0", "5.635.000,00", "0", "0", "5.635.000", "5.635.000", "-", "-", "0", "5.635.000", "0", "Adam Malik", "", "", "", "2025"], ["101", "AC Daikin Split 1,5pk", "17/04/2019", "1", "I", "4", "4", "0", "4.250.000,00", "0", "0", "4.250.000", "4.250.000", "-", "-", "0", "4.250.000", "0", "Adam Malik", "", "", "", "2025"], ["102", "AC Daikin Split 1pk", "20/05/2019", "2", "I", "4", "4", "0", "6.630.000,00", "0", "0", "6.630.000", "6.630.000", "-", "-", "0", "6.630.000", "0", "Adam Malik", "", "", "", "2025"], ["103", "Fascia dan Square Type", "12/06/2019", "1", "I", "4", "4", "0", "291.775.630,00", "0", "0", "291.775.630", "291.775.630", "-", "-", "0", "291.775.630", "0", "Adam Malik", "", "", "", "2025"], ["104", "Silgranit Anthracibe Blanco", "05/07/2019", "1", "I", "4", "4", "0", "7.500.000,00", "0", "0", "7.500.000", "7.500.000", "-", "-", "0", "7.500.000", "0", "Adam Malik", "", "", "", "2025"], ["105", "TV LED Samsung 55\"", "05/07/2019", "2", "I", "4", "4", "0", "16.727.273,00", "0", "0", "16.727.273", "16.727.273", "-", "-", "0", "16.727.273", "0", "Adam Malik", "", "", "", "2025"], ["106", "Exhaust Fan Plafon 8\" & Bracket TV", "10/07/2019", "12", "I", "4", "4", "0", "3.845.455,00", "0", "0", "3.845.455", "3.845.455", "-", "-", "0", "3.845.455", "0", "Adam Malik", "", "", "", "2025"], ["107", "Mesin Kopi & Perlengkapan", "16/07/2019", "1", "I", "4", "4", "0", "88.271.587", "0", "0", "88.271.587", "88.271.587", "-", "-", "0", "88.271.587", "0", "Adam Malik", "", "", "", "2025"], ["108", "Ampli Toa, Mic Toa, Volume Control", "17/07/2019", "1", "I", "4", "4", "0", "25.850.000", "0", "0", "25.850.000", "25.850.000", "-", "-", "0", "25.850.000", "0", "Adam Malik", "", "", "", "2025"], ["109", "Wastafel (R.Nursery)", "18/07/2019", "1", "I", "4", "4", "0", "7.163.227", "0", "0", "7.163.227", "7.163.227", "-", "-", "0", "7.163.227", "0", "Adam Malik", "", "", "", "2025"], ["110", "Video Wall/ Video Controller", "23/7/2019", "1", "I", "4", "4", "0", "17.500.000", "0", "0", "17.500.000", "17.500.000", "-", "-", "0", "17.500.000", "0", "Adam Malik", "", "", "", "2025"], ["111", "Mesin Es, Warmer Coffee, Electric Coffee", "30/7/2019", "1", "I", "4", "4", "0", "11.012.410", "0", "0", "11.012.410", "11.012.410", "-", "-", "0", "11.012.410", "0", "Adam Malik", "", "", "", "2025"], ["112", "TV LED Samsung 55\"", "31/07/2019", "7", "I", "4", "4", "0", "58.545.454,00", "0", "0", "58.545.454", "58.545.454", "-", "-", "0", "58.545.454", "0", "Adam Malik", "", "", "", "2025"], ["113", "Camera Avtech & Adaptor", "07/08/2019", "48", "I", "4", "4", "0", "18.600.000,00", "0", "0", "18.600.000", "18.600.000", "-", "-", "0", "18.600.000", "0", "Adam Malik", "", "", "", "2025"], ["114", "TV LED Samsung 55\"", "09/08/2019", "1", "I", "4", "4", "0", "8.363.636,00", "0", "0", "8.363.636", "8.363.636", "-", "-", "0", "8.363.636", "0", "Adam Malik", "", "", "", "2025"], ["115", "Rak DVR (R.Server)", "13/08/2019", "1", "I", "4", "4", "0", "1.120.300,00", "0", "0", "1.120.300", "1.120.300", "-", "-", "0", "1.120.300", "0", "Adam Malik", "", "", "", "2025"], ["116", "Kulkas Showcase Besar", "14/08/2019", "1", "I", "4", "4", "0", "9.000.000,00", "0", "0", "9.000.000", "9.000.000", "-", "-", "0", "9.000.000", "0", "Adam Malik", "", "", "", "2025"], ["117", "Kulkas Showcase Kecil", "14/08/2019", "1", "I", "4", "4", "0", "1.681.818,00", "0", "0", "1.681.818", "1.681.818", "-", "-", "0", "1.681.818", "0", "Adam Malik", "", "", "", "2025"], ["118", "Kursi & Sofa", "16/08/2019", "131", "I", "4", "4", "0", "228.241.300,00", "0", "0", "228.241.300", "228.241.300", "-", "-", "0", "228.241.300", "0", "Adam Malik", "", "", "", "2025"], ["119", "Dispenser Perfume, Dust Bin & Sign Board", "16/08/2019", "1", "I", "4", "4", "0", "7.261.510,00", "0", "0", "7.261.510", "7.261.510", "-", "-", "0", "7.261.510", "0", "Adam Malik", "", "", "", "2025"], ["120", "Intel NUC (Antrian & JPCB)", "16/08/2019", "1", "I", "4", "4", "0", "11.190.000,00", "0", "0", "11.190.000", "11.190.000", "-", "-", "0", "11.190.000", "0", "Adam Malik", "", "", "", "2025"], ["121", "LED Letter Acrylic", "19/08/2019", "1", "I", "4", "4", "0", "8.000.000,00", "0", "0", "8.000.000", "8.000.000", "-", "-", "0", "8.000.000", "0", "Adam Malik", "", "", "", "2025"], ["122", "DVR Avtech", "21/08/2019", "1", "I", "4", "4", "0", "2.900.000,00", "0", "0", "2.900.000", "2.900.000", "-", "-", "0", "2.900.000", "0", "Adam Malik", "", "", "", "2025"], ["123", "Tab Samsung 8\"", "22/08/2019", "1", "I", "4", "4", "0", "3.363.636,00", "0", "0", "3.363.636", "3.363.636", "-", "-", "0", "3.363.636", "0", "Adam Malik", "", "", "", "2025"], ["124", "Kursi Grey Outdoor", "27/08/2019", "25", "I", "4", "4", "0", "10.625.000,00", "0", "0", "10.625.000", "10.625.000", "-", "-", "0", "10.625.000", "0", "Adam Malik", "", "", "", "2025"], ["125", "Vas, Bunga Hiasan, Toys", "27/08/2019", "1", "I", "4", "4", "0", "4.984.800,00", "0", "0", "4.984.800", "4.984.800", "-", "-", "0", "4.984.800", "0", "Adam Malik", "", "", "", "2025"], ["126", "Balnco Sink TIPO XL65", "28/08/2019", "1", "I", "4", "4", "0", "12.762.727,00", "0", "0", "12.762.727", "12.762.727", "-", "-", "0", "12.762.727", "0", "Adam Malik", "", "", "", "2025"], ["127", "Pompa Air Sanyo", "03/09/2019", "1", "I", "4", "4", "0", "5.800.000,00", "0", "0", "5.800.000", "5.800.000", "-", "-", "0", "5.800.000", "0", "Adam Malik", "", "", "", "2025"], ["128", "Polisher Lantai & Air Portable", "06/09/2019", "1", "I", "4", "4", "0", "10.101.000,00", "0", "0", "10.101.000", "10.101.000", "-", "-", "0", "10.101.000", "0", "Adam Malik", "", "", "", "2025"], ["129", "Sign Board", "11/09/2019", "1", "I", "4", "4", "0", "4.960.000,00", "0", "0", "4.960.000", "4.960.000", "-", "-", "0", "4.960.000", "0", "Adam Malik", "", "", "", "2025"], ["130", "Papan Appointment", "11/09/2019", "1", "I", "4", "4", "0", "9.600.000,00", "0", "0", "9.600.000", "9.600.000", "-", "-", "0", "9.600.000", "0", "Adam Malik", "", "", "", "2025"], ["131", "TV LED Samsung 22\"", "18/09/2019", "1", "I", "4", "4", "0", "1.250.000,00", "0", "0", "1.250.000", "1.250.000", "-", "-", "0", "1.250.000", "0", "Adam Malik", "", "", "", "2025"], ["132", "TV LED Samsung 50\"", "20/09/2019", "1", "I", "4", "4", "0", "7.636.364,00", "0", "0", "7.636.364", "7.636.364", "-", "-", "0", "7.636.364", "0", "Adam Malik", "", "", "", "2025"], ["133", "Sign Board", "25/09/2019", "1", "I", "4", "4", "0", "7.900.000,00", "0", "0", "7.900.000", "7.900.000", "-", "-", "0", "7.900.000", "0", "Adam Malik", "", "", "", "2025"], ["134", "DVR Avtech", "27/09/2019", "2", "I", "4", "4", "0", "5.800.000,00", "0", "0", "5.800.000", "5.800.000", "-", "-", "0", "5.800.000", "0", "Adam Malik", "", "", "", "2025"], ["135", "Kursi Idachi (R.Makan)", "02/10/2019", "10", "I", "4", "4", "0", "3.000.000,00", "0", "0", "3.000.000", "3.000.000", "-", "-", "0", "3.000.000", "0", "Adam Malik", "", "", "", "2025"], ["136", "Stainless Letter (Accessories)", "2/10/2019", "1", "I", "4", "4", "0", "2.898.000,00", "0", "0", "2.898.000", "2.898.000", "-", "-", "0", "2.898.000", "0", "Adam Malik", "", "", "", "2025"], ["137", "Sign Board", "2/10/2019", "1", "I", "4", "4", "0", "1.400.000", "0", "0", "1.400.000", "1.400.000", "-", "-", "0", "1.400.000", "0", "Adam Malik", "", "", "", "2025"], ["138", "Mobile Drawer 3 Laci", "7/10/2019", "25", "I", "4", "4", "0", "31.250.000", "0", "0", "31.250.000", "31.250.000", "-", "-", "0", "31.250.000", "0", "Adam Malik", "", "", "", "2025"], ["139", "Furniture Meja", "07/10/2019", "64", "I", "4", "4", "0", "344.400.000", "0", "0", "344.400.000", "344.400.000", "-", "-", "0", "344.400.000", "0", "Adam Malik", "", "", "", "2025"], ["140", "Meja Controller", "07/10/2019", "1", "I", "4", "4", "0", "18.500.000", "0", "0", "18.500.000", "18.500.000", "-", "-", "0", "18.500.000", "0", "Adam Malik", "", "", "", "2025"], ["141", "Racun Api 5kg", "09/10/2019", "12", "I", "4", "4", "0", "10.440.000", "0", "0", "10.440.000", "10.440.000", "-", "-", "0", "10.440.000", "0", "Adam Malik", "", "", "", "2025"], ["142", "Meja Kasir & Sofa (R.SA)", "24/10/2019", "1", "I", "4", "4", "0", "19.300.000", "0", "0", "19.300.000", "19.300.000", "-", "-", "0", "19.300.000", "0", "Adam Malik", "", "", "", "2025"], ["143", "Meja Sales, Lemari, Box Antrian & Aksesoris", "24/10/2019", "1", "I", "4", "4", "0", "63.000.000", "0", "0", "63.000.000", "63.000.000", "-", "-", "0", "63.000.000", "0", "Adam Malik", "", "", "", "2025"], ["144", "Cabinet Pantry & Janitor", "24/10/2019", "1", "I", "4", "4", "0", "157.950.000", "0", "0", "157.950.000", "157.950.000", "-", "-", "0", "157.950.000", "0", "Adam Malik", "", "", "", "2025"], ["145", "Cabinet Office, Credenza & Lemari", "24/10/2019", "1", "I", "4", "4", "0", "235.200.000", "0", "0", "235.200.000", "235.200.000", "-", "-", "0", "235.200.000", "0", "Adam Malik", "", "", "", "2025"], ["146", "Papan KPI, Sign Board", "25/10/2019", "1", "I", "4", "4", "0", "8.310.000", "0", "0", "8.310.000", "8.310.000", "-", "-", "0", "8.310.000", "0", "Adam Malik", "", "", "", "2025"], ["147", "Sofa (R.Nursery)", "29/10/2019", "1", "I", "4", "4", "0", "4.039.000", "0", "0", "4.039.000", "4.039.000", "-", "-", "0", "4.039.000", "0", "Adam Malik", "", "", "", "2025"], ["148", "TV LED Samsung 65\"", "08/11/2019", "1", "I", "4", "4", "0", "11.818.182", "0", "0", "11.818.182", "11.818.182", "-", "-", "0", "11.818.182", "0", "Adam Malik", "", "", "", "2025"], ["149", "Pintu Panel, Credenza, Rak Sepatu & Koran", "20/11/2019", "1", "I", "4", "4", "0", "26.950.000", "0", "0", "26.950.000", "26.950.000", "-", "-", "0", "26.950.000", "0", "Adam Malik", "", "", "", "2025"], ["150", "DVR Avtech", "20/11/2019", "1", "I", "4", "4", "0", "2.900.000", "0", "0", "2.900.000", "2.900.000", "-", "-", "0", "2.900.000", "0", "Adam Malik", "", "", "", "2025"], ["151", "Intel NUC (PC Security)", "21/11/2019", "1", "I", "4", "4", "0", "3.850.000", "0", "0", "3.850.000", "3.850.000", "-", "-", "0", "3.850.000", "0", "Adam Malik", "", "", "", "2025"], ["152", "Camera Avtech", "18-12-2019", "7", "I", "4", "4", "0", "4.830.000", "0", "0", "4.830.000", "4.830.000", "-", "-", "0", "4.830.000", "0", "Adam Malik", "", "", "", "2025"], ["153", "Credenza Acrylic Aksesoris & Tambahan Rak", "27-12-2019", "1", "I", "4", "4", "0", "4.500.000", "0", "0", "4.500.000", "4.500.000", "-", "-", "0", "4.500.000", "0", "Adam Malik", "", "", "", "2025"], ["154", "Tab GE 2in1 (AM Coffee)", "30-12-2019", "1", "I", "4", "4", "0", "1.004.249", "0", "0", "1.004.249", "1.004.249", "-", "-", "0", "1.004.249", "0", "Adam Malik", "", "", "", "2025"], ["155", "Instalasi listrik", "01-01-2019", "1", "I", "4", "4", "0", "808.664.750", "0", "0", "808.664.750", "808.664.750", "-", "-", "0", "808.664.750", "0", "Adam Malik", "", "", "", "2025"], ["156", "Instalasi AC", "01-01-2019", "1", "I", "4", "4", "0", "96.534.900", "0", "0", "96.534.900", "96.534.900", "-", "-", "0", "96.534.900", "0", "Adam Malik", "", "", "", "2025"], ["157", "Cutting Sticker", "1-1-2019", "1", "I", "4", "4", "0", "21.850.000", "0", "0", "21.850.000", "21.850.000", "-", "-", "0", "21.850.000", "0", "Adam Malik", "", "", "", "2025"], ["158", "Kabel Tray", "1-1-2019", "1", "I", "4", "4", "0", "72.460.000", "0", "0", "72.460.000", "72.460.000", "-", "-", "0", "72.460.000", "0", "Adam Malik", "", "", "", "2025"], ["159", "Fire Alarm", "01-01-2019", "1", "I", "4", "4", "0", "19.125.000", "0", "0", "19.125.000", "19.125.000", "-", "-", "0", "19.125.000", "0", "Adam Malik", "", "", "", "2025"], ["160", "Kaca Film Kantor 3M", "01-01-2019", "1", "I", "4", "4", "0", "44.980.000", "0", "0", "44.980.000", "44.980.000", "-", "-", "0", "44.980.000", "0", "Adam Malik", "", "", "", "2025"], ["161", "Sanitary", "1-1-2019", "1", "I", "4", "4", "0", "161.909.957", "0", "0", "161.909.957", "161.909.957", "-", "-", "0", "161.909.957", "0", "Adam Malik", "", "", "", "2025"], ["162", "Sound System (R.Meeting)", "21/01/2020", "2", "I", "4", "4", "0", "19.500.000", "0", "0", "19.500.000", "19.500.000", "0", "0", "0", "19.500.000", "0", "Adam Malik", "", "", "", "2025"], ["163", "Running Text LED Outdoor", "19/02/2020", "1", "I", "4", "4", "0", "15.600.000", "0", "0", "15.600.000", "15.600.000", "0", "0", "0", "15.600.000", "0", "Adam Malik", "", "", "", "2025"], ["164", "Camera Avtech", "15/04/2020", "10", "I", "4", "4", "0", "3.500.000", "0", "0", "3.500.000", "3.500.000", "0", "0", "0", "3.500.000", "0", "Adam Malik", "", "", "", "2025"], ["165", "Printer Canon G2010 (Admin)", "13/05/2020", "1", "I", "4", "4", "0", "1.590.909", "0", "0", "1.590.909", "1.590.909", "0", "0", "0", "1.590.909", "0", "Adam Malik", "", "", "", "2025"], ["166", "Laptop Lennovo (Novi)", "13/08/20", "1", "I", "4", "4", "0", "7.727.273", "0", "0", "7.727.273", "7.727.273", "0", "0", "0", "7.727.273", "0", "Adam Malik", "", "", "", "2025"], ["167", "Material & Instalasi IPAL", "18/11/2020", "1", "I", "4", "4", "0", "40.500.000", "0", "0", "40.500.000", "40.500.000", "0", "0", "0", "40.500.000", "0", "Adam Malik", "", "", "", "2025"], ["168", "Ultrafiltrasi IPAL", "31/12/2020", "1", "I", "4", "4", "0", "11.000.000", "0", "0", "11.000.000", "11.000.000", "0", "0", "0", "11.000.000", "0", "Adam Malik", "", "", "", "2025"], ["169", "Laptop Lennovo", "24/03/2021", "1", "I", "4", "4", "0", "7.454.545", "0", "0", "7.454.545", "7.454.545", "0", "0", "0", "7.454.545", "0", "Adam Malik", "", "", "", "2025"], ["170", "Hp Samsung A12", "24/03/2021", "1", "I", "4", "4", "0", "2.500.000", "0", "0", "2.500.000", "2.500.000", "0", "0", "0", "2.500.000", "0", "Adam Malik", "", "", "", "2025"], ["171", "Vaccum Cleaner", "07/07/2021", "1", "I", "4", "4", "0", "2.850.000", "0", "0", "2.850.000", "2.850.000", "0", "0", "0", "2.850.000", "0", "Adam Malik", "", "", "", "2025"], ["172", "PRINTER CANON G3010", "02/03/2022", "1", "I", "4", "3", "1", "2.109.091", "0", "0", "2.109.091", "1.801.515", "307.576", "307.576", "0", "2.109.091", "0", "Adam Malik", "", "", "", "2025"], ["173", "TV SAMSUNG LED TV 65", "13/04/2022", "2", "I", "4", "3", "1", "21.818.182", "0", "0", "21.818.182", "18.409.091", "3.409.091", "3.409.091", "0", "21.818.182", "0", "Adam Malik", "", "", "", "2025"], ["174", "AXIOO MYBOOK 11G U/SA", "28/04/2022", "1", "I", "4", "3", "1", "3.900.000", "0", "0", "3.900.000", "3.290.625", "609.375", "609.375", "0", "3.900.000", "0", "Adam Malik", "", "", "", "2025"], ["175", "AXIOO MYBOOK 11G U/SA", "08/06/2022", "6", "I", "4", "3", "1", "21.216.216", "0", "0", "21.216.216", "17.459.178", "3.757.038", "3.757.038", "0", "21.216.216", "0", "Adam Malik", "", "", "", "2025"], ["176", "NOTEBOOK ASUS", "06/07/2022", "1", "I", "4", "3", "1", "9.909.009", "0", "0", "9.909.009", "8.051.070", "1.857.939", "1.857.939", "0", "9.909.009", "0", "Adam Malik", "", "", "", "2025"], ["177", "DVR HIKVISION & 16PCS CAMERA", "18/08/2022", "16", "I", "4", "3", "1", "16.265.766", "0", "0", "16.265.766", "13.046.500", "3.219.266", "3.219.266", "0", "16.265.766", "0", "Adam Malik", "", "", "", "2025"], ["178", "NOTEBOOK LENOVO", "14/12/2022", "1", "I", "4", "3", "1", "13.153.153", "0", "0", "13.153.153", "10.001.877", "3.151.276", "3.151.276", "0", "13.153.153", "0", "Adam Malik", "", "", "", "2025"], ["179", "NOTEBOOK LENOVO", "21/12/2022", "1", "I", "4", "3", "1", "3.063.063", "0", "0", "3.063.063", "2.329.204", "733.859", "733.859", "0", "3.063.063", "0", "Adam Malik", "", "", "", "2025"], ["180", "NOTEBOOK LENOVO", "08/02/2023", "1", "I", "4", "2", "2", "3.063.063", "0", "0", "3.063.063", "2.233.483", "829.580", "414.790", "0", "2.648.273", "414.790", "Adam Malik", "", "", "", "2025"], ["181", "NOTEBOOK LENOVO", "05/04/2023", "2", "I", "4", "2", "2", "6.126.126", "0", "0", "6.126.126", "4.211.712", "1.914.414", "957.207", "0", "5.168.919", "957.207", "Adam Malik", "", "", "", "2025"], ["182", "NOTEBOOK LENOVO", "04/05/2023", "2", "I", "4", "2", "2", "12.072.072", "0", "0", "12.072.072", "8.048.048", "4.024.024", "2.012.012", "0", "10.060.060", "2.012.012", "Adam Malik", "", "", "", "2025"], ["183", "SAMSUNG QLED TV 43", "05/07/2023", "1", "I", "4", "2", "2", "9.684.685", "0", "0", "9.684.685", "6.052.928", "3.631.757", "1.815.878", "0", "7.868.807", "1.815.878", "Adam Malik", "", "", "", "2025"], ["184", "MEJA COUNTER MARMER (SALES)", "18/10/2023", "1", "I", "4", "2", "2", "42.500.000", "0", "0", "42.500.000", "23.906.250", "18.593.750", "9.296.875", "0", "33.203.125", "9.296.875", "Adam Malik", "", "", "", "2025"], ["185", "NOTEBOOK ASUS", "29/11/2023", "1", "I", "4", "2", "2", "5.675.676", "0", "0", "5.675.676", "3.074.325", "2.601.352", "1.300.676", "0", "4.375.000", "1.300.676", "Adam Malik", "", "", "", "2025"], ["186", "WALLMOUNT CHARGER EVCS 22KW", "06/12/2023", "1", "I", "4", "2", "2", "18.700.000", "0", "0", "18.700.000", "9.739.583", "8.960.417", "4.480.208", "0", "14.219.792", "4.480.208", "Adam Malik", "", "", "", "2025"], ["187", "LED TV SAMSUNG 65", "13/12/2023", "1", "I", "4", "2", "2", "7.432.432", "0", "0", "7.432.432", "3.871.058", "3.561.374", "1.780.687", "0", "5.651.745", "1.780.687", "Adam Malik", "", "", "", "2025"], ["188", "FASCIA & SQUARE TYPE", "15/02/2024", "1", "I", "4", "1", "3", "99.000.000", "0", "0", "99.000.000", "45.375.000", "53.625.000", "26.812.500", "0", "72.187.500", "26.812.500", "Adam Malik", "", "", "", "2025"], ["189", "BROADWAY ARMCHAIR (R.TUNGGU)", "08/03/2024", "13", "I", "4", "1", "3", "37.986.000", "0", "0", "37.986.000", "15.827.500", "22.158.500", "11.079.250", "0", "26.906.750", "11.079.250", "Adam Malik", "", "", "", "2025"], ["190", "LENSA CANON 22M & STABILIZER ZHIYUN (DGM)", "18/03/2024", "1", "I", "4", "1", "3", "5.720.721", "0", "0", "5.720.721", "2.383.634", "3.337.087", "1.668.544", "0", "4.052.177", "1.668.544", "Adam Malik", "", "", "", "2025"], ["191", "WALLFAN SEKAI 34\" (STALL)", "07/06/2024", "11", "I", "4", "1", "3", "11.700.000", "0", "0", "11.700.000", "3.412.500", "8.287.500", "4.143.750", "0", "7.556.250", "4.143.750", "Adam Malik", "", "", "", "2025"], ["192", "STARLINK SATELLITE ANTENNA, WIFI ROUTER", "23/07/2024", "1", "I", "4", "1", "3", "7.199.800", "0", "0", "7.199.800", "1.799.950", "5.399.850", "2.699.925", "0", "4.499.875", "2.699.925", "Adam Malik", "", "", "", "2025"], ["193", "PRINTER EPSON L3210/A4 (TL)", "22/01/2025", "1", "I", "4", "0", "4", "0", "2.027.027", "0", "2.027.027", "0", "2.027.027", "1.013.514", "0", "1.013.514", "1.013.514", "Adam Malik", "", "", "", "2025"], ["194", "NOTEBOOK LENOVO (GTS)", "26/02/2025", "1", "I", "4", "0", "4", "0", "7.927.928", "0", "7.927.928", "0", "7.927.928", "3.633.634", "0", "3.633.634", "4.294.294", "Adam Malik", "", "", "", "2025"], ["195", "NOTEBOOK LENOVO (GTS)", "05/03/2025", "1", "I", "4", "0", "4", "0", "7.927.928", "0", "7.927.928", "0", "7.927.928", "3.303.303", "0", "3.303.303", "4.624.625", "Adam Malik", "", "", "", "2025"], ["196", "MEJA MAKAN (R.MEKANIK)", "11/03/2025", "4", "I", "4", "0", "4", "0", "18.000.000", "0", "18.000.000", "0", "18.000.000", "7.500.000", "0", "7.500.000", "10.500.000", "Adam Malik", "", "", "", "2025"], ["197", "AC SPLIT GREE 1,5PK (R.PART)", "26/03/2025", "1", "I", "4", "0", "4", "0", "4.324.324", "0", "4.324.324", "0", "4.324.324", "1.801.802", "0", "1.801.802", "2.522.522", "Adam Malik", "", "", "", "2025"], ["198", "UHD TV LG 55 UR7500", "30/04/2025", "2", "I", "4", "0", "4", "0", "11.891.892", "0", "11.891.892", "0", "11.891.892", "4.459.460", "0", "4.459.460", "7.432.433", "Adam Malik", "", "", "", "2025"], ["199", "AC SPLIT FLIFE 1,5PK (R.MAKAN MEKANIK)", "21/05/2025", "1", "I", "4", "0", "4", "0", "3.783.784", "0", "3.783.784", "0", "3.783.784", "1.261.261", "0", "1.261.261", "2.522.523", "Adam Malik", "", "", "", "2025"], ["200", "COMPUTER INTEL NUC (DISPLAY BOOKING)", "21/05/2025", "1", "I", "4", "0", "4", "0", "6.306.306", "0", "6.306.306", "0", "6.306.306", "2.102.102", "0", "2.102.102", "4.204.204", "Adam Malik", "", "", "", "2025"], ["201", "COMPUTER INTEL NUC (DISPLAY SA)", "25/06/2025", "1", "I", "4", "0", "4", "0", "8.108.108", "0", "8.108.108", "0", "8.108.108", "2.364.865", "0", "2.364.865", "5.743.243", "Adam Malik", "", "", "", "2025"], ["202", "AC SPLIT GREE 2PK (R.LEXUS)", "09/07/2025", "1", "I", "4", "0", "4", "0", "6.036.036", "0", "6.036.036", "0", "6.036.036", "1.509.009", "0", "1.509.009", "4.527.027", "Adam Malik", "", "", "", "2025"], ["203", "DIGITAL STABILIZER YORITSU 60KVA", "24/07/2025", "1", "I", "4", "0", "4", "0", "43.298.649", "0", "43.298.649", "0", "43.298.649", "10.824.662", "0", "10.824.662", "32.473.987", "Adam Malik", "", "", "", "2025"], ["204", "NOTEBOOK LENOVO & PRINTER EPSON L3251 (ASOKA)", "10/12/2025", "1", "I", "4", "0", "4", "0", "7.477.477", "0", "7.477.477", "0", "7.477.477", "311.562", "0", "311.562", "7.165.915", "Adam Malik", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "Sub Total", "", "", "", "", "", "", "5.095.917.232", "127.109.459", "0", "5.223.026.691", "4.941.947.208", "281.079.483", "125.592.895", "0", "5.067.540.103", "155.486.588", "", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "IV. EQUIPMENT", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["1", "FOUR GAS ANALYSER", "2000", "1", "I", "4", "4", "0", "48.222.000", "0", "0", "48.222.000", "48.222.000", "0", "0", "0", "48.222.000", "0", "Adam Malik", "", "", "", "2025"], ["2", "AIR IMPACT IR 231", "2001", "2", "I", "4", "4", "0", "2.500.000", "0", "0", "2.500.000", "2.500.000", "0", "0", "0", "2.500.000", "0", "Adam Malik", "", "", "", "2025"], ["3", "INTELIGENT TESTER", "2001", "1", "I", "4", "4", "0", "34.155.861", "0", "0", "34.155.861", "34.155.861", "0", "0", "0", "34.155.861", "0", "Adam Malik", "", "", "", "2025"], ["4", "AIR COMPRESSOR 5 PK MEIJI JAPAN", "14-06-04", "1", "I", "4", "4", "0", "17.650.000", "0", "0", "17.650.000", "17.650.000", "0", "0", "0", "17.650.000", "0", "Adam Malik", "", "", "", "2025"], ["5", "CHECK VALVE AK 6000 SMC JAPAN", "14-06-04", "1", "I", "4", "4", "0", "1.100.000", "0", "0", "1.100.000", "1.100.000", "0", "0", "0", "1.100.000", "0", "Adam Malik", "", "", "", "2025"], ["6", "AIR TRANSFORMERAFF SMC JAPAN", "14-06-04", "1", "I", "4", "4", "0", "2.750.000", "0", "0", "2.750.000", "2.750.000", "0", "0", "0", "2.750.000", "0", "Adam Malik", "", "", "", "2025"], ["7", "GARAGE JACK 5 T NAGASAKI JAPAN", "14-06-04", "1", "I", "4", "4", "0", "5.500.000", "0", "0", "5.500.000", "5.500.000", "0", "0", "0", "5.500.000", "0", "Adam Malik", "", "", "", "2025"], ["8", "TRANS.JACK HIGH ML 800 NAGASAKI", "14-06-04", "1", "I", "4", "4", "0", "7.500.000", "0", "0", "7.500.000", "7.500.000", "0", "0", "0", "7.500.000", "0", "Adam Malik", "", "", "", "2025"], ["9", "ENGINE TUNE UP TESTER EA 800 OKUDA", "14-06-04", "2", "I", "4", "4", "0", "19.000.000", "0", "0", "19.000.000", "19.000.000", "0", "0", "0", "19.000.000", "0", "Adam Malik", "", "", "", "2025"], ["10", "ENERGY BOX SET SANKYO JAPAN", "14-06-04", "5", "I", "4", "4", "0", "19.500.000", "0", "0", "19.500.000", "19.500.000", "0", "0", "0", "19.500.000", "0", "Adam Malik", "", "", "", "2025"], ["11", "TWO POST LIFT OSP 3000 BISHAMON", "17-06-04", "2", "I", "4", "4", "0", "70.000.000", "0", "0", "70.000.000", "70.000.000", "0", "0", "0", "70.000.000", "0", "Adam Malik", "", "", "", "2025"], ["12", "TWO POST LIFT RNK 30 BISHAMON", "17-06-04", "3", "I", "4", "4", "0", "108.000.000", "0", "0", "108.000.000", "108.000.000", "0", "0", "0", "108.000.000", "0", "Adam Malik", "", "", "", "2025"], ["13", "SERVICE CREEPER", "17-06-04", "2", "I", "4", "4", "0", "800.000", "0", "0", "800.000", "800.000", "0", "0", "0", "800.000", "0", "Adam Malik", "", "", "", "2025"], ["14", "WASHING STAND", "17-06-04", "1", "I", "4", "4", "0", "4.500.000", "0", "0", "4.500.000", "4.500.000", "0", "0", "0", "4.500.000", "0", "Adam Malik", "", "", "", "2025"], ["15", "OIL LUBRICATOR", "17-06-04", "1", "I", "4", "4", "0", "1.800.000", "0", "0", "1.800.000", "1.800.000", "0", "0", "0", "1.800.000", "0", "Adam Malik", "", "", "", "2025"], ["16", "WATER SEPERATOR", "17-06-04", "2", "I", "4", "4", "0", "1.800.000", "0", "0", "1.800.000", "1.800.000", "0", "0", "0", "1.800.000", "0", "Adam Malik", "", "", "", "2025"], ["17", "OIL DRAIN", "17-06-04", "2", "I", "4", "4", "0", "4.500.000", "0", "0", "4.500.000", "4.500.000", "0", "0", "0", "4.500.000", "0", "Adam Malik", "", "", "", "2025"], ["18", "AIR INFLATOR PCL", "17-06-04", "1", "I", "4", "4", "0", "4.500.000", "0", "0", "4.500.000", "4.500.000", "0", "0", "0", "4.500.000", "0", "Adam Malik", "", "", "", "2025"], ["19", "OIL HOSE REEL COMPLETE", "17-06-04", "2", "I", "4", "4", "0", "18.000.000", "0", "0", "18.000.000", "18.000.000", "0", "0", "0", "18.000.000", "0", "Adam Malik", "", "", "", "2025"], ["20", "INTELEGENT TESTER", "17-06-04", "1", "I", "4", "4", "0", "15.401.500", "0", "0", "15.401.500", "15.401.500", "0", "0", "0", "15.401.500", "0", "Adam Malik", "", "", "", "2025"], ["21", "Washing Pan", "05-07-05", "3", "I", "5", "5", "0", "6.000.000", "0", "0", "6.000.000", "6.000.000", "0", "0", "0", "6.000.000", "0", "Adam Malik", "", "", "", "2025"], ["22", "Genset Denyo DCA125 SPM,125 KVA", "10-02-06", "1", "I", "5", "5", "0", "140.000.000", "0", "0", "140.000.000", "140.000.000", "0", "0", "0", "140.000.000", "0", "Adam Malik", "", "", "", "2025"], ["23", "Diesel Smoke", "07-04-09", "1", "I", "5", "5", "0", "20.600.000", "0", "0", "20.600.000", "20.600.000", "0", "0", "0", "20.600.000", "0", "Adam Malik", "", "", "", "2025"], ["24", "Fourgas Analyzer", "05-03-09", "1", "I", "5", "5", "0", "26.000.000", "0", "0", "26.000.000", "26.000.000", "0", "0", "0", "26.000.000", "0", "Adam Malik", "", "", "", "2025"], ["25", "Two Post Lift", "15-06-09", "1", "I", "5", "5", "0", "48.500.000", "0", "0", "48.500.000", "48.500.000", "0", "0", "0", "48.500.000", "0", "Adam Malik", "", "", "", "2025"], ["26", "Oil Pump Pneumatic", "21-12-09", "2", "I", "5", "5", "0", "7.800.000", "0", "0", "7.800.000", "7.800.000", "0", "0", "0", "7.800.000", "0", "Adam Malik", "", "", "", "2025"], ["27", "Two post lift", "22-06-11", "3", "I", "5", "5", "0", "139.500.000", "0", "0", "139.500.000", "139.500.000", "0", "0", "0", "139.500.000", "0", "Adam Malik", "", "", "", "2025"], ["28", "Two post lift", "13-06-12", "1", "I", "5", "5", "0", "47.000.000", "0", "0", "47.000.000", "47.000.000", "0", "0", "0", "47.000.000", "0", "Adam Malik", "", "", "", "2025"], ["29", "Scissor Lift Bishamon", "23-11-12", "1", "I", "5", "5", "0", "65.000.000", "0", "0", "65.000.000", "65.000.000", "0", "0", "0", "65.000.000", "0", "Adam Malik", "", "", "", "2025"], ["30", "Spooring, lift scissor", "18-02-13", "1", "I", "5", "5", "0", "264.800.000", "0", "0", "264.800.000", "264.800.000", "0", "0", "0", "264.800.000", "0", "Adam Malik", "", "", "", "2025"], ["31", "Nitrogen Generator", "03-12-13", "1", "I", "5", "5", "0", "20.000.000", "0", "0", "20.000.000", "20.000.000", "0", "0", "0", "20.000.000", "0", "Adam Malik", "", "", "", "2025"], ["32", "Balancer", "09-12-13", "1", "I", "5", "5", "0", "61.500.000", "0", "0", "61.500.000", "61.500.000", "0", "0", "0", "61.500.000", "0", "Adam Malik", "", "", "", "2025"], ["33", "Two Post Lift", "21-12-15", "3", "I", "5", "5", "0", "237.500.000", "0", "0", "237.500.000", "237.500.000", "0", "0", "0", "237.500.000", "0", "Adam Malik", "", "", "", "2025"], ["34", "Batterei Tester", "31-10-16", "1", "I", "5", "5", "0", "7.700.000", "0", "0", "7.700.000", "7.700.000", "0", "0", "0", "7.700.000", "0", "Adam Malik", "", "", "", "2025"], ["35", "Two post lift", "14/02/2017", "2", "I", "5", "5", "0", "228.000.000", "0", "0", "228.000.000", "228.000.000", "0", "0", "0", "228.000.000", "0", "Adam Malik", "", "", "", "2025"], ["36", "Diesel Smoke Tester", "25/04/2017", "1", "I", "5", "5", "0", "42.000.000", "0", "0", "42.000.000", "42.000.000", "0", "0", "0", "42.000.000", "0", "Adam Malik", "", "", "", "2025"], ["37", "Air Tank 1000L", "26/09/2018", "1", "I", "5", "5", "0", "24.100.100", "0", "0", "24.100.100", "24.100.100", "0", "0", "0", "24.100.100", "0", "Adam Malik", "", "", "", "2025"], ["38", "Tire Changer Johnbean", "26/09/2018", "1", "I", "5", "5", "0", "37.800.000", "0", "0", "37.800.000", "37.800.000", "0", "0", "0", "37.800.000", "0", "Adam Malik", "", "", "", "2025"], ["39", "Midtronics MDXP-300", "20/03/2020", "2", "I", "4", "4", "0", "17.000.000", "0", "0", "17.000.000", "17.000.000", "0", "0", "0", "17.000.000", "0", "Adam Malik", "", "", "", "2025"], ["40", "Mesin Fogging & Liquid", "09/07/2020", "2", "I", "4", "4", "0", "5.268.300", "0", "0", "5.268.300", "5.268.300", "0", "0", "0", "5.268.300", "0", "Adam Malik", "", "", "", "2025"], ["41", "Printer Gas Analyzer", "31/12/2020", "1", "I", "4", "4", "0", "5.500.000", "0", "0", "5.500.000", "5.500.000", "0", "0", "0", "5.500.000", "0", "Adam Malik", "", "", "", "2025"], ["42", "TWO POST LIFT", "29/06/2022", "2", "I", "4", "3", "1", "114.000.000", "0", "0", "114.000.000", "93.812.500", "20.187.500", "20.187.500", "0", "114.000.000", "0", "Adam Malik", "", "", "", "2025"], ["43", "FOUR GAS ANALYZER", "07/06/2023", "1", "I", "4", "2", "2", "32.000.000", "0", "0", "32.000.000", "20.666.667", "11.333.333", "5.666.667", "0", "26.333.333", "5.666.667", "Adam Malik", "", "", "", "2025"], ["44", "RESISTER METER, INSULATOR TESTER, GLOVES", "21/06/2023", "1", "I", "4", "2", "2", "20.900.000", "0", "0", "20.900.000", "13.497.917", "7.402.083", "3.701.042", "0", "17.198.958", "3.701.042", "Adam Malik", "", "", "", "2025"], ["45", "COMPRESSOR HITACHI 5HP 3PH", "27/12/2023", "1", "I", "4", "2", "2", "25.675.676", "0", "0", "25.675.676", "13.372.748", "12.302.928", "6.151.464", "0", "19.524.212", "6.151.464", "Adam Malik", "", "", "", "2025"], ["46", "MESIN ROBOTIK CARWASH SC 306R", "31/12/2023", "1", "I", "4", "2", "2", "308.317.950", "0", "0", "308.317.950", "160.582.266", "147.735.684", "73.867.842", "0", "234.450.108", "73.867.842", "Adam Malik", "", "", "", "2025"], ["47", "PONDASI & RANGKA CHARGING STATION", "31/12/2023", "1", "I", "4", "2", "2", "20.875.000", "0", "0", "20.875.000", "10.872.396", "10.002.604", "5.001.302", "0", "15.873.698", "5.001.302", "Adam Malik", "", "", "", "2025"], ["48", "SCANNER TOOLS DENSO DST-I", "24/01/2024", "1", "I", "4", "1", "3", "4.500.000", "0", "0", "4.500.000", "2.250.000", "2.250.000", "1.125.000", "0", "3.375.000", "1.125.000", "Adam Malik", "", "", "", "2025"], ["51", "BATTERY TESTER MIDTRONICS MDX P-300", "24/01/2024", "1", "I", "4", "1", "3", "12.750.000", "0", "0", "12.750.000", "6.375.000", "6.375.000", "3.187.500", "0", "9.562.500", "3.187.500", "Adam Malik", "", "", "", "2025"], ["49", "BATTERY CHARGER, PRESS HYDRAULIK 15TON", "03/07/2024", "1", "I", "4", "1", "3", "59.755.856", "0", "0", "59.755.856", "14.938.964", "44.816.892", "22.408.446", "0", "37.347.410", "22.408.446", "Adam Malik", "", "", "", "2025"], ["50", "BATTERY TESTER", "03/10/2024", "1", "I", "4", "1", "3", "2.702.703", "0", "0", "2.702.703", "337.838", "2.364.865", "1.182.433", "0", "1.520.270", "1.182.433", "Adam Malik", "", "", "", "2025"], ["51", "NITROGEN GENERATOR FLY SPEED FS4000CM", "07/05/2025", "1", "I", "4", "0", "4", "0", "15.315.315", "0", "15.315.315", "0", "15.315.315", "5.105.105", "0", "5.105.105", "10.210.210", "Adam Malik", "", "", "", "2025"], ["52", "KOMPRESOR SHARK 1/4HP (ASOKA)", "10/12/2025", "1", "I", "4", "0", "4", "0", "3.816.000", "0", "3.816.000", "0", "3.816.000", "159.000", "0", "159.000", "3.657.000", "Adam Malik", "", "", "", "2025"], ["53", "MESIN SEMPROTAN JET CLEANER H&L 2350 (ASOKA)", "17/12/2025", "1", "I", "4", "0", "4", "0", "4.750.000", "0", "4.750.000", "0", "4.750.000", "197.917", "0", "197.917", "4.552.083", "Adam Malik", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "SUB TOTAL", "", "", "", "", "", "", "2.440.224.946", "23.881.315", "0", "2.464.106.261", "2.175.454.055", "288.652.206", "147.941.217", "0", "2.323.395.272", "140.710.989", "", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "V. SST & TOOLS", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["1", "JOINT & HANDLE", "2001", "15", "I", "4", "4", "0", "2.203.500", "0", "0", "2.203.500", "2.203.500", "0", "0", "0", "2.203.500", "0", "Adam Malik", "", "", "", "2025"], ["7", "BRAKE PLUID TESTER", "29-04-04", "1", "I", "4", "4", "0", "600.000", "0", "0", "600.000", "600.000", "0", "0", "0", "600.000", "0", "Adam Malik", "", "", "", "2025"], ["8", "INFRARED METER", "29-04-04", "1", "I", "4", "4", "0", "750.000", "0", "0", "750.000", "750.000", "0", "0", "0", "750.000", "0", "Adam Malik", "", "", "", "2025"], ["9", "RADIATOR CUP TESTER RC 3B NPA", "14-06-04", "1", "I", "4", "4", "0", "1.650.000", "0", "0", "1.650.000", "1.650.000", "0", "0", "0", "1.650.000", "0", "Adam Malik", "", "", "", "2025"], ["10", "RADIATOR CUP TESTER AD. RC 3BS&4BS", "14-06-04", "1", "I", "4", "4", "0", "2.200.000", "0", "0", "2.200.000", "2.200.000", "0", "0", "0", "2.200.000", "0", "Adam Malik", "", "", "", "2025"], ["11", "CYLINDER COMPRESSION TESTER GASOLINE", "14-06-04", "1", "I", "4", "4", "0", "1.900.000", "0", "0", "1.900.000", "1.900.000", "0", "0", "0", "1.900.000", "0", "Adam Malik", "", "", "", "2025"], ["12", "CYLINDER COMPRESSION TESTER DIESEL", "14-06-04", "1", "I", "4", "4", "0", "3.650.000", "0", "0", "3.650.000", "3.650.000", "0", "0", "0", "3.650.000", "0", "Adam Malik", "", "", "", "2025"], ["13", "PISTON RING EXPANDER", "14-06-04", "1", "I", "4", "4", "0", "310.000", "0", "0", "310.000", "310.000", "0", "0", "0", "310.000", "0", "Adam Malik", "", "", "", "2025"], ["14", "PISTON FEELER GAUGE GERMAN", "14-06-04", "1", "I", "4", "4", "0", "320.000", "0", "0", "320.000", "320.000", "0", "0", "0", "320.000", "0", "Adam Malik", "", "", "", "2025"], ["15", "PISTON RING EXPANDER COMPRESSOR", "17-06-04", "1", "I", "4", "4", "0", "200.000", "0", "0", "200.000", "200.000", "0", "0", "0", "200.000", "0", "Adam Malik", "", "", "", "2025"], ["16", "TORGUE WRENCH 1800 QL", "17-06-04", "1", "I", "4", "4", "0", "1.300.000", "0", "0", "1.300.000", "1.300.000", "0", "0", "0", "1.300.000", "0", "Adam Malik", "", "", "", "2025"], ["17", "TORGUE WRENCH 1400 QL", "17-06-04", "1", "I", "4", "4", "0", "1.250.000", "0", "0", "1.250.000", "1.250.000", "0", "0", "0", "1.250.000", "0", "Adam Malik", "", "", "", "2025"], ["18", "TORGUE WRENCH 800 QL", "17-06-04", "1", "I", "4", "4", "0", "1.100.000", "0", "0", "1.100.000", "1.100.000", "0", "0", "0", "1.100.000", "0", "Adam Malik", "", "", "", "2025"], ["19", "RAGUM 6 \"", "17-06-04", "1", "I", "4", "4", "0", "1.000.000", "0", "0", "1.000.000", "1.000.000", "0", "0", "0", "1.000.000", "0", "Adam Malik", "", "", "", "2025"], ["20", "AIR IMPACT", "17-06-04", "6", "I", "4", "4", "0", "5.400.000", "0", "0", "5.400.000", "5.400.000", "0", "0", "0", "5.400.000", "0", "Adam Malik", "", "", "", "2025"], ["21", "KUNCI SOCKET", "17-06-04", "5", "I", "4", "4", "0", "925.000", "0", "0", "925.000", "925.000", "0", "0", "0", "925.000", "0", "Adam Malik", "", "", "", "2025"], ["22", "CADDY HAND TOOL", "29-07-04", "10", "I", "5", "5", "0", "18.600.000", "0", "0", "18.600.000", "18.600.000", "0", "0", "0", "18.600.000", "0", "Adam Malik", "", "", "", "2025"], ["23", "SST Full Set", "06-11-09", "3", "I", "5", "5", "0", "14.623.950", "0", "0", "14.623.950", "14.623.950", "0", "0", "0", "14.623.950", "0", "Adam Malik", "", "", "", "2025"], ["24", "SST & Tools", "24/02/2017", "1", "I", "5", "5", "0", "1.367.000", "0", "0", "1.367.000", "1.367.000", "0", "0", "0", "1.367.000", "0", "Adam Malik", "", "", "", "2025"], ["25", "Adjustable Wrench", "01/07/2017", "4", "I", "5", "5", "0", "9.600.000", "0", "0", "9.600.000", "9.600.000", "0", "0", "0", "9.600.000", "0", "Adam Malik", "", "", "", "2025"], ["26", "Tool set mekanik", "05/02/2018", "3", "I", "5", "5", "0", "18.000.000", "0", "0", "18.000.000", "18.000.000", "0", "0", "0", "18.000.000", "0", "Adam Malik", "", "", "", "2025"], ["27", "SOUND DETECTOR RECORDABLE III", "08/05/2024", "1", "I", "4", "1", "3", "15.000.000", "0", "0", "15.000.000", "5.000.000", "10.000.000", "5.000.000", "0", "10.000.000", "5.000.000", "Adam Malik", "", "", "", "2025"], ["28", "SRVC W/ TOOLS AT BLNCR (HPS RANGGA)", "07/08/2024", "1", "I", "4", "1", "3", "175.377.078", "0", "0", "175.377.078", "36.536.891", "138.840.187", "69.420.093", "0", "105.956.985", "69.420.093", "Adam Malik", "", "", "", "2025"], ["29", "SRVC W/ TOOLS AT BLNCR (HPS RANGGA)", "28/08/2024", "1", "I", "4", "1", "3", "175.377.078", "0", "0", "175.377.078", "36.536.891", "138.840.187", "69.420.093", "0", "105.956.985", "69.420.093", "Adam Malik", "", "", "", "2025"], ["30", "SRVC W/ TOOLS AT BLNCR (HPS RANGGA)", "30/12/2024", "1", "I", "4", "1", "3", "175.352.022", "0", "0", "175.352.022", "7.306.334", "168.045.688", "84.022.844", "0", "91.329.178", "84.022.844", "Adam Malik", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "SUB TOTAL", "", "", "", "", "", "", "628.055.628", "0", "0", "628.055.628", "172.329.567", "455.726.061", "227.863.031", "0", "400.192.597", "227.863.031", "", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "VI. KENDERAAN", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["1", "HONDA SUPRA X BK.6790.HJ", "19-05-04", "1", "I", "4", "4", "0", "12.388.500", "0", "0", "12.388.500", "12.388.500", "0", "0", "0", "12.388.500", "0", "Adam Malik", "", "", "", "2025"], ["3", "Toyota Avanza BK.1199.JG", "30-04-08", "1", "I", "5", "5", "0", "88.939.602", "0", "0", "88.939.602", "88.939.602", "0", "0", "0", "88.939.602", "0", "Adam Malik", "", "", "", "2025"], ["4", "Toyota Hilux BK.9267 CG", "24-02-10", "1", "I", "5", "5", "0", "113.931.818", "0", "0", "113.931.818", "113.931.818", "0", "0", "0", "113.931.818", "0", "Adam Malik", "", "", "", "2025"], ["5", "Toyota Avanza THS BK 1957 XQ", "11-06-12", "1", "I", "5", "5", "0", "60.000.000", "0", "0", "60.000.000", "60.000.000", "0", "0", "0", "60.000.000", "0", "Adam Malik", "", "", "", "2025"], ["6", "Toyota Dyna BK 8567 FP", "11-10-12", "1", "I", "5", "5", "0", "198.490.909", "0", "0", "198.490.909", "198.490.909", "0", "0", "0", "198.490.909", "0", "Adam Malik", "", "", "", "2025"], ["7", "Toyota Rangga BK 8624 GO", "30/08/2024", "1", "I", "4", "1", "3", "169.383.000", "0", "0", "169.383.000", "35.288.125", "134.094.875", "67.047.438", "0", "102.335.563", "67.047.438", "Adam Malik", "", "", "", "2025"], ["8", "Toyota Rangga BK 8625 GO", "30/08/2024", "1", "I", "4", "1", "3", "169.383.000", "0", "0", "169.383.000", "35.288.125", "134.094.875", "67.047.438", "0", "102.335.563", "67.047.438", "Adam Malik", "", "", "", "2025"], ["9", "Toyota Rangga BK 8584 GT", "30/12/2024", "1", "I", "4", "1", "3", "153.058.629", "0", "0", "153.058.629", "6.377.443", "146.681.186", "73.340.593", "0", "79.718.036", "73.340.593", "Adam Malik", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "SUB TOTAL", "", "", "", "", "", "", "965.575.458", "0", "0", "965.575.458", "550.704.522", "414.870.936", "207.435.468", "0", "758.139.990", "207.435.468", "", "", "", "", "2025"], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "2025"], ["", "TOTAL AKTIVA", "", "", "", "", "", "", "22.891.258.637", "150.990.774", "0", "23.042.249.411", "13.463.161.412", "9.579.087.999", "1.270.172.561", "0", "14.733.333.974", "8.308.915.438", "", "", "", "", "2025"]], "update": [["", "", "", "", "", "", "", "Tahun Perolehan", "JENIS AKTIVA", "", "", "", "", "Data Tahun"], ["200010102", "Kenderaan", "", "", "", "", "", "", "", "", "", "", "", "2026"], ["BOOKING FEE LEXUS ES 350H LUXURY 1 UNIT", "28/09/2026", "LEXUS MENTENG GALLERY/PT ASTRA INTERNATIONAL", "0524/BPB/09/26", "BCA.", "0,00", "50.000.000,00", "30/11/2026", "Lexus ES 350 4x4 AT", "", "", "", "", "2026"], ["PELUNASAN DP 1 LEXUS ES 350 H LUXURY 4X2 A/T (AXZH", "20/11/2026", "LEXUS MENTENG GALLERY/PT ASTRA INTERNATIONAL", "0376/BPB/11/26", "BCA.", "0,00", "690.247.760,00", "30/11/2026", "Lexus ES 350 4x4 AT", "", "", "", "", "2026"], ["Sub Total per-via:", "", "", "", "", "0,00", "740.247.760,00", "", "", "", "", "", "", "2026"], ["Sub Total per-kode:", "", "", "", "", "0,00", "740.247.760,00", "", "", "", "", "", "", "2026"], ["200010103", "Inventaris Kantor", "", "", "", "", "", "", "", "", "", "", "", "2026"], ["PEMBELIAN 1 UNIT SAMSUNG OLED TV 65\" U/ RUANG OWNE", "08/05/2026", "PT ASIA JAYA LESTARI", "0098/BPB/05/26", "BCA.", "0,00", "15.027.027,00", "08/05/2026", "SAMSUNG OLED TV 65\" U/ RUANG OWNE", "", "", "", "", "2026"], ["1 BH LAPTOP ASUS VIVOBOOK, TAS, MOUSE, MOUSE PAD U", "10/07/2026", "PT LOGIKREASI UTAMA", "0179/BPB/07/26", "BCA.", "0,00", "14.144.144,00", "10/07/2026", "LAPTOP ASUS VIVOBOOK, TAS, MOUSE, MOUSE PAD", "", "", "", "", "2026"], ["1 BH LAPTOP NTBOOK-S3407CB,TAS,MOUSE,MOUSEPAD U/ R", "07/08/2026", "PT LOGIKREASI UTAMA", "0076/BPB/08/26", "BCA.", "0,00", "14.144.144,00", "07/08/2026", "LAPTOP NTBOOK-S3407CB,TAS,MOUSE,MOUSEPAD", "", "", "", "", "2026"], ["1 BH LAPTOP LENOVO GAMING LOQ ESSENTIAL 15ARP10E,M", "01/09/2026", "PT LOGIKREASI UTAMA", "0587/BPB/08/26", "BCA.", "0,00", "13.693.694,00", "01/09/2026", "LAPTOP LENOVO GAMING LOQ ESSENTIAL 15ARP10E", "", "", "", "", "2026"], ["1 UNIT PRINTER CANON G SERIES G3010 U/SPV", "18/09/2026", "PT.LOGIKREASI UTAMA", "0299/BPB/09/26", "BCA.", "0,00", "1.959.459,00", "18/09/2026", "PRINTER CANON G SERIES G3010", "", "", "", "", "2026"], ["Sub Total per-via:", "", "", "", "", "0,00", "58.968.468,00"]], "date": "9 Des 2026"}</script>
+<script>
+const SHEET_ID='1uYH7UwezDahWtzCBTZ0eAi03e37SWzUWedjA7EvmucE',RANGE='Gatsu!A1:W1000',TOL=10;
+/*PURE*/
+function pnum(s){s=(s==null?'':String(s)).trim();if(!s||s==='-')return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/\./g,'');const n=parseFloat(s);return isNaN(n)?0:n}
+const COLN={8:'Harga Perolehan awal',9:'Penambahan',10:'Pengurangan',11:'Harga Perolehan akhir',12:'Penyusutan s/d tahun lalu',13:'Nilai Buku Awal',14:'Penyusutan tahun berjalan',15:'Pengurangan akumulasi',16:'Akumulasi akhir',17:'Nilai Buku akhir'};
+const KIDX={I:8,J:9,K:10,L:11,M:12,N:13,O:14,P:15,Q:16,R:17};
+const LETTERS=['T','B','I','K','E'];
+function yrmon(c2,t){
+ const s=String(c2==null?'':c2).trim();let y=null,m=null;
+ if(/^\d{4}$/.test(s))y=+s;
+ else{const tk=s.split(/[-\/]/);if(tk.length===3&&tk.every(x=>/^\d+$/.test(x))){y=tk[2].length===4?+tk[2]:2000+(+tk[2]);m=+tk[1]}}
+ const tt=String(t==null?'':t).trim();if(/^\d+$/.test(tt))m=+tt;
+ return{y,m};
+}
+function normDate(s){
+ const m=String(s==null?'':s).trim().match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2}|\d{4})$/);
+ if(!m)return String(s==null?'':s).trim();
+ const y=m[3].length===2?'20'+m[3]:m[3];
+ return m[1].padStart(2,'0')+'/'+m[2].padStart(2,'0')+'/'+y;
+}
+function colLetter(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+/* Kolom dicari dari judulnya (dua baris judul); posisi bawaan hanya dipakai jika judul tidak ketemu */
+const FIELDS=[
+ [0,'No.',/^no\.?$/i,1],[1,'Jenis Aktiva',/jenis\s*aktiva/i,1],[2,'Tahun Perolehan',/^tahun\s*per\s*o?lehan/i,1],[3,'Unit',/^unit$/i,1],
+ [4,'Gol',/^gol$/i,2],[5,'Max',/^max$/i,2],[6,'s/d tahun lalu',/^s\/d/i,2],[7,'Sisa',/^sisa$/i,2],
+ [8,'Harga Perolehan awal',/harga\s*perolehan.*01\/01/i,1],[9,'Penambahan',/^penambahan\s*\d{4}/i,1],[10,'Pengurangan',/^pengurangan\s*\d{4}/i,1],[11,'Harga Perolehan akhir',/harga\s*perolehan.*31\/12/i,1],
+ [12,'Penyusutan s/d tahun lalu',/^penyusutan\s*s\/d/i,1],[13,'Nilai Buku Awal',/nilai\s*buku\s*awal/i,1],
+ [14,'Akumulasi: Penambahan',/^penambahan$/i,2],[15,'Akumulasi: Pengurangan',/^pengurangan$/i,2],[16,'Akumulasi: Per 31/12',/^per\s*31\/12/i,2],
+ [17,'Nilai Buku akhir',/nilai\s*buku\s*per\s*31\/12/i,1],[19,'Bulan',/^bulan$/i,1],[20,'Tahun',/^tahun$/i,1]];
+function columnMap(h1,h2){
+ const map=[],info=[],rows=[h1||[],h2||[]];
+ FIELDS.forEach(f=>{
+  const order=f[3]===2?[1,0]:[0,1];let col=-1,txt='';
+  for(const ri of order){const row=rows[ri];for(let j=0;j<row.length;j++){const t=String(row[j]==null?'':row[j]).trim();if(t&&f[2].test(t)){col=j;txt=t;break}}if(col>=0)break}
+  const by=col>=0;if(!by){col=f[0]}
+  map[f[0]]=col;info.push({i:f[0],label:f[1],col,txt:by?txt:'',by});
+ });
+ /* kolom Cabang tidak punya judul: ikut kolom tepat setelah Nilai Buku akhir */
+ map[18]=map[17]+1;info.push({i:18,label:'Cabang',col:map[18],txt:'(setelah Nilai Buku)',by:true});
+ return{map,info};
+}
+function classify(r,map){
+ const c=[];for(let i=0;i<21;i++){const j=map?map[i]:i;c.push(String(r[j]==null?'':r[j]).trim())}
+ const n=c.map((x,i)=>i>=8&&i<=17?pnum(x):0);
+ const A=c[0],B=c[1],key=B.replace(/\s+/g,'').toUpperCase();
+ const hasAmt=c.slice(8,18).some(x=>x!=='');
+ let kind='blank';
+ if(key==='TOTALAKTIVA')kind='total';
+ else if(key==='SUBTOTAL')kind='sub';
+ else if(key==='INVESTASI')kind='inv';
+ else if(!A&&!B&&hasAmt)kind=c.slice(0,8).some(x=>/sebelum/i.test(x))?'prior':'sub';
+ else if(/^\d+$/.test(A)&&B)kind='item';
+ else if(B&&!A&&!hasAmt)kind='sec';
+ if(kind==='item')c[1]=c[1].toUpperCase();return{kind,c,n,title:kind==='item'?c[1]:B};
+}
+let lastMap=null;
+function parse(vals){
+ const hi=vals.findIndex(r=>r&&r.some(x=>/JENIS AKTIVA/i.test(x||'')));
+ if(hi<0)throw new Error('Judul kolom tidak ditemukan');
+ const cm=columnMap(vals[hi],vals[hi+1]);lastMap=cm;
+ let td=vals[hi].findIndex(x=>/^\s*tahun\s*data\s*$/i.test(x||''));if(td<0)td=22;
+ cm.info.push({i:21,label:'Tahun Data',col:td,txt:vals[hi][td]||'',by:/tahun data/i.test(vals[hi][td]||'')});
+ const years={};
+ /* bila kolom Tahun Data kosong, tahun diambil dari judul kolom (mis. Nilai Buku Per 31/12/2025) */
+ let hy='';for(const hr of [vals[hi],vals[hi+1]||[]]){for(const x of hr){const mm=String(x==null?'':x).match(/31\/12\/(\d{4})/);if(mm&&!hy)hy=mm[1]}}
+ for(let i=hi+2;i<vals.length;i++){
+  const r=vals[i];if(!r||!r.length)continue;
+  let y=String(r[td]==null?'':r[td]).trim();if(!/^\d{4}$/.test(y))y=hy;if(!/^\d{4}$/.test(y))continue;
+  const row=classify(r,cm.map);if(row.kind==='blank')continue;
+  (years[y]=years[y]||[]).push(row);
+ }
+ return years;
+}
+/* Tab "Update": catatan pembelian aset baru (tanggal, pemasok, no. bukti, bank, harga, jenis aktiva, Data Tahun). Kolom dicari dari judul/isinya. */
+function parseUpdate(vals){
+ const out={};if(!vals||!vals.length)return out;
+ const hi=vals.findIndex(r=>r&&r.some(x=>/jenis\s*aktiva/i.test(x||'')));if(hi<0)return out;
+ const H=vals[hi],nameC=H.findIndex(x=>/jenis\s*aktiva/i.test(x||''));
+ let yC=H.findIndex(x=>/^\s*(data\s*tahun|tahun\s*data)\s*$/i.test(x||''));if(yC<0)yC=H.length-1;
+ /* kolom tanggal/tahun perolehan dicari dari judulnya */
+ const perC=H.findIndex(x=>/^\s*(tahun|tanggal|tgl)\s*per\s*o?lehan\s*$/i.test(x||''));
+ const isDate=x=>/^\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}$/.test(String(x==null?'':x).trim());
+ const body=vals.slice(hi+1);
+ let dC=-1,bd=0;for(let j=0;j<nameC;j++){if(j===perC)continue;const n=body.filter(r=>r&&isDate(r[j])).length;if(n>bd){bd=n;dC=j}}
+ if(dC<0)return out;
+ let pC=-1,bs=0;for(let j=dC+1;j<H.length;j++){if(j===perC||j===nameC||j===yC)continue;const sm=body.reduce((a,r)=>a+(r&&isDate(r[dC])?pnum(r[j]):0),0);if(sm>bs){bs=sm;pC=j}}
+ const cnt={},last={},seen={};
+ const txt=(r,j)=>String(r&&j>=0&&r[j]!=null?r[j]:'').trim();
+ let sec=txt(H,0);if(isDate(sec))sec='';
+ const emit=(y,r)=>{(out[y]=out[y]||[]).push(r)};
+ const secRow=(y,t)=>{const c=new Array(21).fill('');c[1]=t;emit(y,{kind:'sec',c,n:[],title:t})};
+ const section=(y,t)=>{if(last[y]!==t){secRow(y,t||'Inventaris Kantor');last[y]=t}};
+ body.forEach(r=>{
+  if(!r)return;
+  const a=txt(r,dC),name=txt(r,nameC).toUpperCase();
+  if(a&&!isDate(a)&&!name){sec=a;return}
+  if(!isDate(a)||!name)return;
+  /* tahun tab ditentukan dari tanggal di kolom Tahun Perolehan; bila kosong, dari kolom Data Tahun */
+  const per=txt(r,perC),acq=isDate(per)?normDate(per):normDate(a);
+  const y=isDate(per)?String(yrmon(acq,'').y):txt(r,yC);
+  if(!/^\d{4}$/.test(y))return;
+  section(y,sec);
+  const price=Math.round(pnum(txt(r,pC)));
+  /* Kenderaan: baris dengan nama sama (uang muka, pelunasan, dst) adalah 1 unit: digabung, harga dijumlahkan */
+  const isVeh=/ken?d[ae]raan/i.test(sec),mk=y+'|'+sec+'|'+name.toLowerCase();
+  if(isVeh&&seen[mk]){
+   const e=seen[mk];e.n[9]+=price;e.n[11]+=price;
+   const cur=yrmon(e.c[2],''),dn=yrmon(acq,'');
+   if(dn.y*100+dn.m>cur.y*100+cur.m){e.c[2]=acq;e.c[19]=String(dn.m);e.c[20]=String(dn.y)}
+   return;
+  }
+  const c=new Array(21).fill(''),n=new Array(21).fill(0);
+  cnt[y]=(cnt[y]||0)+1;
+  c[0]='U'+cnt[y];c[1]=name;c[2]=acq;c[3]='1';c[4]='I';c[5]=/bangunan/i.test(sec)?'20':'4';c[18]='Adam Malik';
+  const ym=yrmon(c[2],'');c[19]=ym.m?String(ym.m):'';c[20]=ym.y?String(ym.y):'';
+  n[9]=price;n[11]=price;
+  const it={kind:'item',c,n,title:name,upd:true,vendor:txt(r,dC+1)};if(isVeh)seen[mk]=it;emit(y,it);
+ });
+ return out;
+}
+function groupsOf(rows){
+ const gs=[];let g=null;const extra={};
+ for(const r of rows){
+  if(r.kind==='sec'){g={title:r.title,items:[],sub:null};gs.push(g);}
+  else if(r.kind==='item'){if(!g){g={title:'Lainnya',items:[],sub:null};gs.push(g)}g.items.push(r)}
+  else if(r.kind==='sub'){if(g)g.sub=r}
+  else extra[r.kind]=r;
+ }
+ return{gs,extra};
+}
+function calcItem(it,Y){
+ const F=it.F,L=it.I+it.J-it.K,N=L-it.M;
+ let G=0,H=0,O=0;
+ if(F){
+  G=it.Yr?Math.max(0,Math.min(F,Y-it.Yr)):F;H=F-G;
+  if(G===0)O=(F===20?L/20:L*0.5)*(13-(it.T||1))/12;
+  else if(N>0)O=F===20?Math.min(L/20,N):(H===1?N:(H>1?N*0.5:0));
+ }
+ O=Math.round(O);
+ const Q=it.M+O-it.P;
+ return{I:it.I,J:it.J,K:it.K,L,M:it.M,N,O,P:it.P,Q,R:L-Q,G,H};
+}
+function sumV(list){const s={I:0,J:0,K:0,L:0,M:0,N:0,O:0,P:0,Q:0,R:0};list.forEach(v=>{for(const k in s)s[k]+=v[k]});return s}
+function typedModel(rows){
+ const {gs,extra}=groupsOf(rows);
+ return{sheet:true,inv:extra.inv||null,prior:extra.prior||null,typedTotal:extra.total||null,
+  groups:gs.map((g,gi)=>({title:g.title,let:LETTERS[gi]||String(gi),typedSub:g.sub,
+   items:g.items.map(r=>{const ym=yrmon(r.c[2],r.c[19]);
+    const cc=r.c.slice();cc[2]=normDate(cc[2]);
+    return{key:(LETTERS[gi]||gi)+'-'+r.c[0],c:cc,F:pnum(r.c[5]),T:ym.m||0,Yr:ym.y,I:r.n[8],J:r.n[9],K:r.n[10],M:r.n[12],P:r.n[15],typed:r}})}))};
+}
+function makePrior(p){
+ const c=new Array(21).fill(''),n=new Array(21).fill(0);
+ c[4]='Thn Sebelumnya';n[8]=p.total.L;n[12]=p.total.Q;n[17]=p.total.R;
+ c[8]=String(n[8]);c[12]=String(n[12]);c[17]=String(n[17]);
+ return{kind:'prior',c,n,title:''};
+}
+/* Investasi: tahun berikutnya dimulai dari harga akhir tahun sebelumnya (tanpa penyusutan, tanpa penambahan baru) */
+function rollInv(v){
+ if(!v)return null;
+ const n=new Array(21).fill(0),c=v.c.slice(),old=v.n;
+ for(let k=8;k<=17;k++)n[k]=+old[k]||0;
+ const L=n[11],Q=n[16]||n[12];
+ const nn=new Array(21).fill(0);
+ nn[8]=L;nn[9]=0;nn[10]=0;nn[11]=L;nn[12]=Q;nn[13]=L-Q;nn[14]=0;nn[15]=0;nn[16]=Q;nn[17]=L-Q;
+ for(let k=8;k<=17;k++){if(String(v.c[k]||'')!==''||k===8||k===9||k===10)c[k]=String(nn[k])}
+ return Object.assign({},v,{c,n:nn});
+}
+function rollFrom(p){
+ return{sheet:false,from:p.from,inv:rollInv(p.inv),prior:makePrior(p),typedTotal:null,
+  groups:p.groups.map(g=>({title:g.title,let:g.let,typedSub:null,
+   items:g.items.map(it=>({key:it.key,c:it.c.slice(),F:it.F,T:it.T,Yr:it.Yr,I:it.v.L,J:0,K:0,M:it.v.Q,P:0}))}))};
+}
+const normT=t=>String(t||'').replace(/^[IVX]+\.\s*/i,'').trim().toLowerCase();
+function overlay(p,tm){
+ const base=rollFrom(p);base.overlay=true;
+ tm.groups.forEach(tg=>{
+  let gi=base.groups.findIndex(g=>normT(g.title)===normT(tg.title));
+  if(gi<0){base.groups.push({title:tg.title,let:'N'+base.groups.length,typedSub:null,items:[]});gi=base.groups.length-1}
+  const bg=base.groups[gi];
+  tg.items.forEach(r=>{
+   const key=bg.let+'-'+r.c[0],ex=bg.items.find(i=>i.key===key);
+   if(ex){if(r.J)ex.J=r.J;if(r.K)ex.K=r.K;if(r.P)ex.P=r.P;if(r.F)ex.F=r.F;if(r.T)ex.T=r.T}
+   else{
+    const up=!!(r.typed&&r.typed.upd),cc=r.c.slice();
+    if(up)cc[0]=String(Math.max(0,...bg.items.map(i=>+i.c[0]||0))+1);
+    bg.items.push({key,c:cc,F:r.F,T:r.T,Yr:r.Yr,I:r.I,J:r.J,K:r.K,M:r.M,P:r.P,fromSheet:true,upd:up});
+   }
+  });
+ });
+ return base;
+}
+function build(years,edits,added,y){
+ const ks=Object.keys(years).map(Number);
+ const prevM=(ks.length&&y>Math.min(...ks))?build(years,edits,added,y-1):null;
+ let base;
+ if(years[y]){
+  const tm=typedModel(years[y]);
+  const n=tm.groups.reduce((a,g)=>a+g.items.length,0),pn=prevM?prevM.groups.reduce((a,g)=>a+g.items.length,0):0;
+  if(prevM&&n<0.5*pn)base=overlay(prevM,tm);else{base=tm;base.from=y}
+ }else{
+  if(!prevM)return null;
+  base=rollFrom(prevM);
+ }
+ ((added&&added[y])||[]).forEach(a=>{const g=base.groups[a.gi];if(g)g.items.push({key:a.key,c:a.c.slice(),F:a.F,T:a.T,Yr:a.Yr,I:0,J:a.J,K:0,M:0,P:0,added:true})});
+ const E=(edits&&edits[y])||{};
+ base.groups.forEach(g=>g.items.forEach(it=>{const e=E[it.key];if(e){for(const f of['F','T','J','K','P'])if(e[f]!==undefined)it[f]=e[f]}}));
+ base.groups.forEach(g=>{g.items.forEach(it=>{it.v=calcItem(it,y)});g.sub=sumV(g.items.map(i=>i.v))});
+ base.total=sumV(base.groups.map(g=>g.sub));
+ return base;
+}
+function nArr(v){const n=new Array(21).fill(0);for(const k in KIDX)n[KIDX[k]]=v[k];return n}
+function rowsOf(m){
+ const rows=[];
+ m.groups.forEach(g=>{
+  const sc=new Array(21).fill('');sc[1]=g.title;
+  rows.push({kind:'sec',title:g.title,c:sc,n:[]});
+  g.items.forEach(it=>{
+   const c=it.c.slice();
+   c[5]=it.F?String(it.F):'';c[6]=it.F?String(it.v.G):'';c[7]=it.F?String(it.v.H):'';
+   for(const k in KIDX)c[KIDX[k]]=String(it.v[k]);
+   c[19]=it.T?String(it.T):(it.c[19]||'');
+   c[20]=it.Yr?String(it.Yr):(it.c[20]||'');
+   rows.push({kind:'item',key:it.key,added:!!it.added,isNew:!!(it.upd||it.fromSheet),c,n:nArr(it.v),title:c[1],hasMax:!!it.F});
+  });
+  const c=new Array(21).fill('');c[1]='Sub total';for(const k in KIDX)c[KIDX[k]]=String(g.sub[k]);
+  rows.push({kind:'sub',c,n:nArr(g.sub),title:'Sub total'});
+ });
+ const tc=new Array(21).fill('');tc[1]='TOTAL AKTIVA';for(const k in KIDX)tc[KIDX[k]]=String(m.total[k]);
+ const tn=nArr(m.total);
+ rows.push({kind:'total',c:tc,n:tn,title:'TOTAL AKTIVA'});
+ if(m.inv){
+  rows.push(m.inv);
+  /* GRAND TOTAL = TOTAL AKTIVA + Investasi */
+  const gc=new Array(21).fill(''),gn=new Array(21).fill(0);gc[1]='GRAND TOTAL';
+  for(let k=8;k<=17;k++){gn[k]=tn[k]+(+m.inv.n[k]||0);gc[k]=String(gn[k])}
+  rows.push({kind:'grand',c:gc,n:gn,title:'GRAND TOTAL'});
+ }
+ if(m.prior)rows.push(m.prior);
+ return rows;
+}
+function getRows(years,edits,added,y){
+ const m=build(years,edits,added,y);if(!m)return null;
+ return{model:m,rows:rowsOf(m),gen:!m.sheet,from:m.from,overlay:!!m.overlay};
+}
+function checks(years,edits,added,y){
+ const out={total:0,issues:[]};
+ const fm=x=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(Math.round(x));
+ const test=(ok,msg)=>{out.total++;if(!ok)out.issues.push(msg)};
+ const near=(a,b)=>Math.abs(a-b)<=TOL;
+ const cur=build(years,edits,added,y);if(!cur)return out;
+ const prev=build(years,edits,added,y-1);
+ cur.groups.forEach(g=>g.items.forEach(it=>{if(it.upd)test(it.J>0,'Harga belum diisi di tab Update: '+it.c[1]+' ('+it.c[2]+'), belum ikut dihitung.')}));
+ if(prev){
+  test(near(cur.total.I,prev.total.L),`Harga awal ${fm(cur.total.I)} tidak sama dengan Harga akhir ${y-1} (${fm(prev.total.L)}).`);
+  test(near(cur.total.M,prev.total.Q),`Penyusutan s/d tahun lalu ${fm(cur.total.M)} tidak sama dengan Akumulasi akhir tahun sebelumnya (${fm(prev.total.Q)}).`);
+ }
+ test(near(cur.total.R,cur.total.L-cur.total.Q),`Nilai Buku akhir ${fm(cur.total.R)} tidak sama dengan Harga akhir − Akumulasi (${fm(cur.total.L-cur.total.Q)}).`);
+ cur.groups.forEach(g=>g.items.forEach(it=>{
+  const v=it.v,name=`${it.c[0]}. ${it.c[1]}`;
+  test(near(v.L,v.I+v.J-v.K),`${name}: Harga akhir tidak sama dengan awal + penambahan − pengurangan.`);
+  test(near(v.N,v.L-v.M),`${name}: Nilai Buku Awal tidak sama dengan Harga akhir − Penyusutan s/d tahun lalu.`);
+  test(near(v.Q,v.M+v.O-v.P),`${name}: Akumulasi akhir tidak sama dengan Penyusutan lalu + berjalan − pengurangan.`);
+  test(near(v.R,v.L-v.Q),`${name}: Nilai Buku akhir tidak sama dengan Harga akhir − Akumulasi.`);
+ }));
+ if(!cur.sheet){
+  const inv=cur.inv,p=cur.prior;
+  if(inv)test(near(inv.n[13],inv.n[11]-inv.n[12]),`Baris Investasi: Harga ${fm(inv.n[11])} − Penyusutan ${fm(inv.n[12])} = ${fm(inv.n[11]-inv.n[12])}, tetapi Nilai Buku tertulis ${fm(inv.n[13])}.`);
+  if(p){
+   test(near(p.n[8],cur.total.I),`Tahun sebelumnya, Harga Perolehan ${fm(p.n[8])} tidak sama dengan Harga awal tahun ini ${fm(cur.total.I)}.`);
+   test(near(p.n[12],cur.total.M),`Tahun sebelumnya, Akumulasi ${fm(p.n[12])} tidak sama dengan Penyusutan s/d tahun lalu ${fm(cur.total.M)}.`);
+   test(near(p.n[17],cur.total.N-cur.total.J+cur.total.K),`Tahun sebelumnya, Nilai Buku ${fm(p.n[17])} tidak sama dengan Nilai Buku Awal tahun ini setelah dikurangi penambahan ${fm(cur.total.N-cur.total.J+cur.total.K)}.`);
+  }
+ }
+ if(cur.sheet){
+  const ref=build(years,{},{},y);
+  ref.groups.forEach(g=>{
+   g.items.forEach(it=>{
+    const v=it.v,tn=it.typed.n,name=`${it.c[0]}. ${it.c[1]}`;
+    [['L',11],['N',13],['O',14],['Q',16],['R',17]].forEach(([k,i])=>test(near(v[k],tn[i]),`${name}: ${COLN[i]} di sheet ${fm(tn[i])}, hitung ulang ${fm(v[k])}.`));
+    if(it.F){
+     test(v.G===pnum(it.c[6]),`${name}: s/d di sheet ${it.c[6]}, hitung ulang ${v.G}.`);
+     test(v.H===pnum(it.c[7]),`${name}: Sisa di sheet ${it.c[7]}, hitung ulang ${v.H}.`);
+    }
+   });
+   if(g.typedSub)for(const k in KIDX){const i=KIDX[k];test(near(g.sub[k],g.typedSub.n[i]),`Subtotal ${g.title}, ${COLN[i]}: di sheet ${fm(g.typedSub.n[i])}, jumlah baris ${fm(g.sub[k])} (selisih ${fm(g.typedSub.n[i]-g.sub[k])}).`)}
+  });
+  const t=ref.typedTotal,inv=ref.inv;
+  if(t)for(const k in KIDX){const i=KIDX[k],d=t.n[i]-ref.total[k];
+   test(near(t.n[i],ref.total[k]),`Total aktiva, ${COLN[i]}: di sheet ${fm(t.n[i])}, jumlah subtotal ${fm(ref.total[k])} (selisih ${fm(d)}${inv&&near(inv.n[i],d)?', sama dengan nilai baris Investasi':''}).`)}
+  if(inv)test(near(inv.n[13],inv.n[11]-inv.n[12]),`Baris Investasi: Harga ${fm(inv.n[11])} − Penyusutan ${fm(inv.n[12])} = ${fm(inv.n[11]-inv.n[12])}, tetapi Nilai Buku tertulis ${fm(inv.n[13])}.`);
+  if(ref.prior){const p=ref.prior;
+   test(near(p.n[8],ref.total.I),`Tahun sebelumnya, Harga Perolehan ${fm(p.n[8])} tidak sama dengan Harga awal tahun ini ${fm(ref.total.I)} (selisih ${fm(ref.total.I-p.n[8])}).`);
+   test(near(p.n[12],ref.total.M),`Tahun sebelumnya, Akumulasi ${fm(p.n[12])} tidak sama dengan Penyusutan s/d tahun lalu ${fm(ref.total.M)}.`);
+   test(near(p.n[17],ref.total.N),`Tahun sebelumnya, Nilai Buku ${fm(p.n[17])} tidak sama dengan Nilai Buku Awal tahun ini ${fm(ref.total.N)} (selisih ${fm(ref.total.N-p.n[17])}).`);
+  }
+ }
+ return out;
+}
+function tsv(rows,year){
+ return rows.filter(r=>['sec','item','sub','total'].includes(r.kind)).map(r=>{const a=[];for(let k=0;k<21;k++)a.push(r.c[k]||'');a.push('');a.push(String(year));return a.join('\t')}).join('\n');
+}
+/*END*/
+const $=id=>document.getElementById(id);
+const fmt=n=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(Math.round(n));
+const rp=n=>'Rp '+fmt(n);
+const state={years:{},year:null,grp:'',q:'',src:'',when:'',edits:{},added:{}};
+const STORE='aktiva-perubahan-v3';
+function el(t,cls,txt){const e=document.createElement(t);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+function saveLocal(){try{localStorage.setItem(STORE,JSON.stringify({edits:state.edits,added:state.added}))}catch(e){}}
+function loadLocal(){try{const j=JSON.parse(localStorage.getItem(STORE)||'null');if(j){state.edits=j.edits||{};state.added=j.added||{}}}catch(e){}}
+function hasChanges(Y){return false}
+
+function setData(vals,src,when,upd){
+ state.years=parse(vals);state.sheetYears=new Set(Object.keys(state.years));state.upd=upd||null;
+ const u=parseUpdate(upd);for(const y in u)state.years[y]=(state.years[y]||[]).concat(u[y]);
+ state.src=src;state.when=when;
+ const have=Object.keys(state.years).map(Number);
+ if(!state.year||!have.includes(+state.year))state.year=String(Math.max(...have));
+ state.rows=vals.length;if(src!=='snap')state.reason='';
+ refreshChip();
+ render();
+}
+function yearList(){
+ const have=Object.keys(state.years).map(Number),now=new Date().getFullYear();
+ const lo=Math.min(...have),hi=Math.max(now,...have),a=[];
+ for(let y=lo;y<=hi;y++)a.push(y);return a;
+}
+function render(){
+ const tw=$('tw'),sl=tw.scrollLeft,st=tw.scrollTop;
+ const Y=+state.year;
+ const yb=$('years');yb.textContent='';
+ const all=yearList(),many=all.length>5,recent=many?all.slice(-3):all,older=many?all.slice(0,-3).reverse():[];
+ const mk=y=>{
+  const has=state.sheetYears.has(String(y));
+  const b=el('button','yr');b.type='button';b.setAttribute('aria-pressed',String(y===Y));
+  b.append(String(y));b.append(el('small',null,'per 31/12/'+y+(has?'':' · otomatis')));if(!has&&state.years[y])b.title='Dihitung otomatis dari data '+(y-1)+' ditambah aset baru di tab Update';
+  b.onclick=()=>{state.year=String(y);state.grp='';render()};return b;
+ };
+ recent.forEach(y=>yb.append(mk(y)));
+ if(older.length){
+  const sel=el('select','yr-sel');sel.setAttribute('aria-label','Tahun lainnya');
+  const o0=el('option',null,'Tahun lainnya');o0.value='';sel.append(o0);
+  older.forEach(y=>{const o=el('option',null,String(y));o.value=String(y);sel.append(o)});
+  const act=older.includes(Y);sel.value=act?String(Y):'';sel.setAttribute('aria-pressed',String(act));
+  sel.onchange=e=>{if(e.target.value){state.year=e.target.value;state.grp='';render()}};
+  yb.append(sel);
+ }
+ const R=getRows(state.years,state.edits,state.added,Y),rows=R?R.rows:[];
+ const {gs,extra}=groupsOf(rows);
+ const gsel=$('grp');gsel.textContent='';
+ const o0=el('option',null,'Semua kelompok');o0.value='';gsel.append(o0);
+ gs.forEach((g,i)=>{const o=el('option',null,g.title);o.value=String(i);gsel.append(o)});
+ gsel.value=state.grp;
+ genBox(Y,R);
+ $('perLine').textContent='Cabang Adam Malik · Per : 31-'+MON[11]+'-'+Y+' · Dalam Rupiah';
+ $('srcLine').textContent='Sumber: Aktiva, Adam Malik ('+itemsOf(gs).length+' aktiva)';
+ if(!rows.length){
+  $('tiles').textContent='';$('rekap').textContent='';$('chk').textContent='';$('ak').textContent='';
+  $('ak').append(el('div','empty-state','Belum ada data untuk tahun data '+Y+' dan tidak ada tahun sebelumnya yang bisa dipakai sebagai dasar hitungan.'));
+  $('note').textContent='';return;
+ }
+ tiles(Y,gs,extra);rekap(Y,gs,extra);chk(Y);table(Y,gs,extra);
+ tw.scrollLeft=sl;tw.scrollTop=st;
+}
+function genBox(Y,R){const sec=$('genSec');if(sec)sec.hidden=true}
+function totalOf(gs,extra){return extra.total.n}
+const MON=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const p2=n=>String(n).padStart(2,'0');
+function fmtTime(d){return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()+', '+p2(d.getHours())+':'+p2(d.getMinutes())}
+function short(n){const a=Math.abs(n),g=n<0?'-':'';if(a>=1e9)return g+'Rp '+(a/1e9).toFixed(2).replace('.',',')+' M';if(a>=1e6)return g+'Rp '+Math.round(a/1e6)+' Jt';return g+'Rp '+fmt(a)}
+function itemsOf(gs){const o=[];gs.forEach(g=>g.items.forEach(r=>o.push({r,g})));return o}
+/* ---- popup ---- */
+const stack=[];
+function showTop(){const t=stack[stack.length-1],b=$('dBody');$('dTitle').textContent=t.title;$('dSub').textContent=t.sub||'';b.textContent='';b.append(t.body);$('dBack').hidden=stack.length<2;b.scrollTop=0}
+function openModal(title,sub,body,keep){
+ if(!keep)stack.length=0;stack.push({title,sub,body});showTop();
+ const d=$('dlg');if(!d.open){if(d.showModal)d.showModal();else d.setAttribute('open','')}
+}
+function kvList(rows){const k=el('div','kv');rows.forEach(r=>{const d=el('div',r[2]||'');d.append(el('span',null,r[0]),el('b',null,r[1]));k.append(d)});return k}
+function clickable(node,fn){node.onclick=fn;node.tabIndex=0;node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}};return node}
+function metricTable(cols,rows,onRow,totalRow){
+ const w=el('div','tabs'),t=el('table','mt'),th=el('thead'),h=el('tr');
+ cols.forEach(c=>h.append(el('th',null,c)));th.append(h);t.append(th);
+ const tb=el('tbody');
+ rows.forEach(r=>{const tr=el('tr',onRow?'go':'');r.cells.forEach((v,i)=>tr.append(el('td',i?'m':null,v)));if(onRow)clickable(tr,()=>onRow(r));tb.append(tr)});
+ if(totalRow){const tr=el('tr','tt');totalRow.forEach((v,i)=>tr.append(el('td',i?'m':null,v)));tb.append(tr)}
+ t.append(tb);w.append(t);return w;
+}
+function explain(c,Y){
+ const F=pnum(c[5]),G=pnum(c[6]),H=pnum(c[7]),bln=pnum(c[19])||1;
+ if(!F)return 'Tanpa penyusutan (tanah atau aset tanpa masa manfaat).';
+ if(G===0)return F===20?'Tahun perolehan: harga perolehan ÷ 20 × (13 − bulan '+bln+') ÷ 12.':'Tahun perolehan: harga perolehan × 50% × (13 − bulan '+bln+') ÷ 12. Bulan perolehan dihitung penuh.';
+ if(F===20)return 'Garis lurus: harga perolehan ÷ 20 tahun, paling banyak sebesar nilai buku awal.';
+ if(H===0)return 'Masa manfaat sudah habis, tidak ada penyusutan lagi.';
+ if(H===1)return 'Tahun terakhir (Sisa 1): seluruh nilai buku awal dihapus.';
+ return 'Saldo menurun: 50% × nilai buku awal.';
+}
+function itemDetail(r,Y,keep){
+ const n=r.n,c=r.c,F=pnum(c[5]),b=el('div');
+ b.append(kvList([['Tahun perolehan',c[2]||'–'],['Unit',c[3]||'–'],['Cabang',c[18]||'–'],['Golongan',c[4]||'–'],['Masa manfaat (Max)',F?F+' tahun':'Tanpa penyusutan'],['Sudah disusutkan s/d '+(Y-1),F?(c[6]||'0')+' tahun':'–'],['Sisa',F?(c[7]||'0')+' tahun':'–']]));
+ b.append(el('h3',null,'Harga perolehan'));
+ b.append(kvList([['Per 01/01/'+Y,fmt(n[8])],['+ Penambahan '+Y,fmt(n[9])],['− Pengurangan '+Y,fmt(n[10])],['= Per 31/12/'+Y,fmt(n[11]),'t']]));
+ b.append(el('h3',null,'Penyusutan dan nilai buku'));
+ b.append(kvList([['Penyusutan s/d '+(Y-1),fmt(n[12])],['Nilai buku awal '+Y+' (harga per 31/12 − penyusutan s/d)',fmt(n[13])],['Penyusutan tahun '+Y,fmt(n[14])],['Pengurangan akumulasi',fmt(n[15])],['Akumulasi per 31/12/'+Y,fmt(n[16])],['Nilai buku per 31/12/'+Y,fmt(n[17]),'t']]));
+ b.append(el('p',null,explain(c,Y)));
+ openModal(c[1]||'Aktiva','Kode '+(r.key||'–')+' · tahun data '+Y,b,keep);
+}
+function groupDetail(g,Y,keep){
+ const b=el('div'),n=g.sub?g.sub.n:null;
+ if(n)b.append(kvList([['Harga perolehan per 31/12/'+Y,fmt(n[11])],['Akumulasi penyusutan',fmt(n[16])],['Penyusutan tahun '+Y,fmt(n[14])],['Nilai buku per 31/12/'+Y,fmt(n[17]),'t']]));
+ b.append(el('h3',null,g.items.length+' aktiva (klik baris untuk rincian)'));
+ b.append(metricTable(['Jenis aktiva','Harga','Penyusutan '+Y,'Nilai buku'],g.items.map(r=>({r,cells:[r.c[1],fmt(r.n[11]),fmt(r.n[14]),fmt(r.n[17])]})),x=>itemDetail(x.r,Y,true)));
+ openModal(g.title,'Per 31/12/'+Y,b,keep);
+}
+function metricDetail(idx,label,Y,gs,extra,keep){
+ const tot=extra.total.n[idx]||1,b=el('div');
+ b.append(el('h3',null,'Per kelompok (klik untuk rincian)'));
+ b.append(metricTable(['Kelompok',label,'Porsi'],gs.map(g=>({g,cells:[g.title,fmt(g.sub?g.sub.n[idx]:0),((g.sub?g.sub.n[idx]:0)/tot*100).toFixed(1).replace('.',',')+'%']})),x=>groupDetail(x.g,Y,true),['Total',fmt(extra.total.n[idx]),'']));
+ const top=itemsOf(gs).sort((a,c)=>c.r.n[idx]-a.r.n[idx]).slice(0,10).filter(x=>x.r.n[idx]>0);
+ if(top.length){b.append(el('h3',null,'10 aktiva terbesar'));b.append(metricTable(['Jenis aktiva',label],top.map(x=>({r:x.r,cells:[x.r.c[1],fmt(x.r.n[idx])]})),x=>itemDetail(x.r,Y,true)))}
+ openModal(label,'Per 31/12/'+Y,b,keep);
+}
+function totalDetail(Y,gs,extra){
+ const b=el('div'),n=extra.total.n;
+ b.append(kvList([['Nilai buku awal '+Y,fmt(n[13])],['Penyusutan tahun '+Y,fmt(n[14])],['Nilai buku per 31/12/'+Y,fmt(n[17]),'t']]));
+ b.append(el('h3',null,'Per kelompok (klik untuk rincian)'));
+ const rows=gs.map(g=>{const x=g.sub?g.sub.n:new Array(21).fill(0);return{g,cells:[g.title,fmt(x[11]),fmt(x[16]),fmt(x[17])]}});
+ if(extra.inv)rows.push({inv:1,cells:['Investasi',fmt(extra.inv.n[11]),fmt(extra.inv.n[16]),fmt(extra.inv.n[17])]});
+ b.append(metricTable(['Kelompok','Harga','Akumulasi','Nilai buku'],rows,x=>x.g?groupDetail(x.g,Y,true):invDetail(Y,extra,true),['TOTAL AKTIVA',fmt(n[11]),fmt(n[16]),fmt(n[17])]));
+ openModal('Total aktiva','Per 31/12/'+Y,b);
+}
+function grandDetail(Y,extra,keep){
+ const t=extra.total.n,i=extra.inv?extra.inv.n:[],g=extra.grand.n,b=el('div'),rows=[];
+ [11,12,13,14,15,16,17].forEach(k=>{if(t[k]||i[k]||g[k])rows.push({cells:[COLN[k],fmt(t[k]),fmt(i[k]||0),fmt(g[k])]})});
+ b.append(el('p',null,'Grand total = Total aktiva + Investasi, dihitung per kolom.'));
+ b.append(metricTable(['Kolom','Total aktiva','Investasi','Grand total'],rows,null));
+ openModal('Grand total','Per 31/12/'+Y,b,keep);
+}
+function invDetail(Y,extra,keep){
+ const n=extra.inv.n,b=el('div'),gap=n[11]-n[16]-n[17];
+ b.append(kvList([['Harga perolehan',fmt(n[11])],['Akumulasi penyusutan',fmt(n[16])],['Nilai buku',fmt(n[17]),'t']]));
+ b.append(el('p',null,'Baris Investasi dibawa apa adanya dari sheet dan belum punya aturan penyusutan.'+(Math.abs(gap)>TOL?' Harga dikurangi akumulasi ('+fmt(n[11]-n[16])+') tidak sama dengan nilai buku ('+fmt(n[17])+'), selisih '+fmt(Math.abs(gap))+'.':'')));
+ openModal('Investasi','Per 31/12/'+Y,b,keep);
+}
+function priorDetail(Y,extra){
+ const n=extra.prior.n,b=el('div'),rows=[];
+ for(let k=8;k<=17;k++)if(extra.prior.c[k]!==''&&extra.prior.c[k]!=null)rows.push([COLN[k],fmt(n[k])]);
+ b.append(kvList(rows));
+ b.append(el('p',null,'Posisi total akhir tahun '+(Y-1)+', dipakai sebagai saldo awal tahun '+Y+'.'));
+ openModal('Tahun sebelumnya','Per 31/12/'+(Y-1),b);
+}
+function tiles(Y,gs,extra){
+ const n=totalOf(gs,extra),box=$('tiles'),hero=$('hero');box.textContent='';hero.textContent='';
+ const cnt=itemsOf(gs).length;
+ hero.append(el('span','lab','Total nilai buku per 31/12/'+Y+' · '+gs.length+' kelompok'),el('span','big',rp(n[17])));
+ const sub=el('span','sub');sub.append('dari ',el('code',null,String(cnt)),' aktiva · harga perolehan '+short(n[11])+' · akumulasi '+short(n[16]));hero.append(sub);
+ const PAL=['#2563eb','#16a34a','#d97706','#9333ea','#64748b','#0891b2'],bt=gs.reduce((q,g)=>q+Math.max(0,g.sub?g.sub.n[17]:0),0)||1;
+ const bar=el('div','hbar'),leg=el('div','hleg');
+ gs.forEach((g,i)=>{const v=Math.max(0,g.sub?g.sub.n[17]:0),c=PAL[i%PAL.length];
+  const seg=el('i');seg.style.background=c;seg.style.flex=(v/bt*100).toFixed(2)+' 1 0';seg.title=g.title;bar.append(seg);
+  const l=el('span');const sw=el('i');sw.style.background=c;l.append(sw,g.title.replace(/^[IVX]+\.\s*/i,''),el('b',null,(v/bt*100).toFixed(1).replace('.',',')+'%'));leg.append(l)});
+ hero.append(bar,leg);
+ hero.onclick=()=>totalDetail(Y,gs,extra);
+ const T=[['Harga perolehan',n[11],'Penambahan '+Y+': '+short(n[9]),'#16a34a',11,false],
+  ['Akumulasi penyusutan',n[16],'Penyusutan s/d '+(Y-1)+': '+short(n[12]),'#d97706',16,false],
+  ['Penyusutan tahun '+Y,n[14],'Pengurangan akumulasi: '+short(n[15]),'#ea580c',14,false],
+  ['Nilai buku awal '+Y,n[13],'Nilai buku akhir: '+short(n[17]),'#2563eb',13,false]];
+ T.forEach(t=>{const d=el('button','card tile'+(t[5]?' alert':''));d.type='button';
+  const l=el('span','lab');const dot=el('i','dot');dot.style.background=t[3];l.append(dot,t[0]);
+  d.append(l,el('b',null,short(t[1])),el('em',null,t[2]));
+  d.onclick=()=>metricDetail(t[4],t[0],Y,gs,extra);box.append(d)});
+}
+function rekap(Y,gs,extra){
+ const t=$('rekap');t.textContent='';
+ const h=el('tr');['Kelompok','Harga Perolehan','Penyusutan '+Y,'Akumulasi','Nilai Buku','Porsi Nilai Buku'].forEach(x=>h.append(el('th',null,x)));
+ const th=el('thead');th.append(h);t.append(th);
+ const tb=el('tbody');
+ const base=gs.reduce((a,g)=>a+(g.sub?g.sub.n[17]:0),0)||1;
+ gs.forEach(g=>{
+  const n=g.sub?g.sub.n:new Array(21).fill(0);
+  const tr=el('tr');tr.append(el('td',null,g.title),el('td','m',fmt(n[11])),el('td','m',fmt(n[14])),el('td','m',fmt(n[16])),el('td','m',fmt(n[17])));
+  const td=el('td','m');const pc=n[17]/base*100;td.append(pc.toFixed(1).replace('.',',')+'%');
+  const bar=el('span','bar2');bar.style.width=Math.max(2,Math.round(pc*0.8))+'px';td.append(bar);tr.append(td);
+  clickable(tr,()=>groupDetail(g,Y));tb.append(tr);
+ });
+ const tn=extra.total?extra.total.n:new Array(21).fill(0);
+ const tt=el('tr','rtot');tt.append(el('td',null,'TOTAL AKTIVA'),el('td','m',fmt(tn[11])),el('td','m',fmt(tn[14])),el('td','m',fmt(tn[16])),el('td','m',fmt(tn[17])),el('td','m',''));
+ clickable(tt,()=>totalDetail(Y,gs,extra));tb.append(tt);
+ t.append(tb);
+}
+function chk(Y){
+ const c=checks(state.years,state.edits,state.added,Y),box=$('chk');box.textContent='';
+ const h=el('h2');h.append('Pemeriksaan hitung');
+ h.append(el('span','chip '+(c.issues.length?'bad':'ok'),c.issues.length?c.issues.length+' catatan dari '+c.total+' uji':'Semua '+c.total+' uji lolos'));
+ box.append(h,el('p',null,'Klik untuk melihat rincian pemeriksaan.'));
+ const sheetYear=state.sheetYears.has(String(Y));
+ box.onclick=()=>{
+  const b=el('div');
+  b.append(kvList([['Jumlah uji',String(c.total)],['Catatan',String(c.issues.length),c.issues.length?'t':'']]));
+  if(c.issues.length){b.append(el('h3',null,'Catatan'));const ul=el('ul');c.issues.forEach(m=>ul.append(el('li',null,m)));b.append(ul)}
+  b.append(el('p',null,(sheetYear?'Angka di sheet dibandingkan dengan hitung ulang dari data dasarnya (s/d, Sisa, harga akhir, penyusutan, akumulasi, nilai buku, subtotal, total, baris Investasi dan Tahun sebelumnya). ':'')+'Saldo awal tahun ini dicocokkan dengan saldo akhir tahun sebelumnya. Toleransi pembulatan Rp'+TOL+'.'));
+  openModal('Pemeriksaan hitung','Tahun data '+Y,b);
+ };
+}
+function table(Y,gs,extra){
+ const T=$('ak');T.textContent='';
+ const y1=Y,H=[
+  ['No.',1],['Jenis Aktiva',1],['Tahun Perolehan',1],['Unit',1],
+  ['Gol',0],['Max',0],['s/d '+(Y-1),0],['Sisa',0],
+  ['Harga Perolehan per 01/01/'+y1,1],['Penambahan '+y1,1],['Pengurangan '+y1,1],['Harga Perolehan per 31/12/'+y1,1],
+  ['Penyusutan s/d '+(Y-1),1],['Nilai Buku Awal '+y1,1],
+  ['Penambahan',0],['Pengurangan',0],['Per 31/12/'+y1,0],
+  ['Nilai Buku per 31/12/'+y1,1],['Cabang',1],['Bulan',1],['Tahun',1]];
+ const th=el('thead'),r1=el('tr'),r2=el('tr');
+ H.forEach((h,i)=>{
+  if(h[1]){const c=el('th',i===0?'s1':i===1?'s2':null,h[0]);c.rowSpan=2;r1.append(c)}
+  else{r2.append(el('th',null,h[0]))}
+  if(i===4){const c=el('th',null,'Masa Manfaat');c.colSpan=4;r1.append(c)}
+  if(i===14){const c=el('th',null,'Akumulasi Penyusutan');c.colSpan=3;r1.append(c)}
+ });
+ th.append(r1,r2);T.append(th);
+ const tb=el('tbody');
+ const q=state.q.trim().toLowerCase(),gi=state.grp,filtered=q||gi!=='';
+ let shown=0;
+ const addRow=(r,cls,label,fn)=>{
+  const tr=el('tr',cls);if(fn)clickable(tr,fn);
+  for(let k=0;k<21;k++){
+   let v=r.c[k],cl='';
+   if(k>=8&&k<=17){cl='n';if(v!==''){const x=r.n[k];if(x===0){v='–';cl+=' z'}else v=fmt(x)}}
+   else if(k===0||k>=3&&k<=7||k>=19)cl='c';
+   if(k===1&&label)v=label;
+   if(k===0)cl+=' s1';if(k===1)cl+=' s2';
+   const td=el('td',cl.trim());
+   td.textContent=v;
+   tr.append(td);
+  }
+  tb.append(tr);
+ };
+ const secRow=t=>{const tr=el('tr','sec');const td=el('td',null,t);td.colSpan=21;tr.append(td);tb.append(tr)};
+ gs.forEach((g,i)=>{
+  if(gi!==''&&String(i)!==gi)return;
+  const its=g.items.filter(r=>!q||r.c[1].toLowerCase().includes(q));
+  if(!its.length)return;
+  secRow(g.title);
+  its.forEach(r=>{addRow(r,'item'+(r.isNew?' new':''),null,()=>itemDetail(r,Y));shown++});
+  if(!q&&g.sub)addRow(g.sub,'sub','Sub total',()=>groupDetail(g,Y));
+ });
+ if(!filtered){
+  if(extra.total)addRow(extra.total,'tot','TOTAL AKTIVA',()=>totalDetail(Y,gs,extra));
+  if(extra.inv)addRow(extra.inv,'inv','Investasi',()=>invDetail(Y,extra));
+  if(extra.grand)addRow(extra.grand,'tot','GRAND TOTAL',()=>grandDetail(Y,extra));
+  if(extra.prior)addRow(extra.prior,'prior','Tahun sebelumnya',()=>priorDetail(Y,extra));
+ }
+ T.append(tb);
+ $('note').textContent=shown+' baris aktiva ditampilkan, klik baris untuk melihat rincian hitungannya. Harga Perolehan per 01/01/'+Y+' sama dengan posisi 31/12/'+(Y-1)+'. '+(state.sheetYears.has(String(Y))?'':'Tahun '+Y+' dihitung otomatis dari tahun '+(Y-1)+' (baris Investasi dibawa apa adanya). ')+'Aset baru: tambahkan di sheet dengan Tahun Data '+Y+'. Penyusutan: bangunan garis lurus 20 tahun, inventaris dan kendaraan saldo menurun 4 tahun.';
+}
+/* Sumber CSV (Terbitkan ke web). Kalau tab Update memakai gid lain, ganti angka gid di bawah. */
+const CSV_BASE='https://docs.google.com/spreadsheets/d/e/2PACX-1vRlI-tVe4b_XT9u554TTa6AH5tJEjtlUqtJ-WVpDOjQBncEez1JIigOJY_nViNzus4fmuZYs8wp0HTU/pub';
+const CSV_GATSU=CSV_BASE+'?output=csv',CSV_UPDATE=CSV_BASE+'?gid=39719141&single=true&output=csv';
+function parseCsv(t){
+ const rows=[];let r=[],f='',q=false;
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;
+  else if(c===','){r.push(f);f=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f=''}
+  else f+=c}
+ if(f!==''||r.length){r.push(f);rows.push(r)}
+ return rows;
+}
+async function getCsv(u){
+ const r=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});
+ if(!r.ok)throw {code:'csv_'+r.status};
+ const t=await r.text();
+ if(/^\s*<(!doctype|html)/i.test(t))throw {code:'csv_html'};
+ return parseCsv(t);
+}
+async function pollCsv(){
+ const g=await getCsv(CSV_GATSU);
+ const u=await getCsv(CSV_UPDATE).catch(()=>null);
+ applyRows(g,'csv',new Date(),u||state.upd);
+}
+const SRV='Google Sheets',TOOLN='get_values',INPUT={spreadsheetId:SHEET_ID,range:RANGE},INPUT_U={spreadsheetId:SHEET_ID,range:'Update!A1:Z1000'};
+function digRows(x){
+ if(typeof x==='string'){try{return digRows(JSON.parse(x))}catch(e){return null}}
+ if(x&&Array.isArray(x.values))return x.values;
+ if(Array.isArray(x)){for(const it of x){const r=digRows(it&&it.text!==undefined?it.text:it);if(r)return r}}
+ if(x&&x.structuredContent)return digRows(x.structuredContent);
+ if(x&&x.content)return digRows(x.content);
+ return null;
+}
+function liveMsg(e){
+ const c=e&&e.code;
+ if(c==='needs_reauth')return 'Hubungkan ulang Google Sheets di Pengaturan > Konektor';
+ if(c==='server_not_connected')return 'Tambahkan konektor Google Sheets di Pengaturan > Konektor';
+ if(c==='approval_required'||c==='consent_required'||c==='not_in_manifest')return 'Izinkan akses Google Sheets lalu klik Muat ulang dari sheet';
+ return 'Gagal membaca sheet ('+(c||'tidak diketahui')+'), memakai salinan tersimpan';
+}
+let lastSig='',unwatch=null;
+state.sync=null;state.reason='';
+function setChip(kind,parts){
+ const ch=$('srcChip'),t=$('srcTxt');ch.className='live '+kind;t.textContent='';
+ parts.forEach(p=>{if(p&&p.b)t.append(el('b',null,p.b));else t.append(String(p))});
+}
+function refreshChip(){
+ if((state.src==='live'||state.src==='csv')&&state.sync)setChip('',['Live · tersinkron ',{b:fmtTime(state.sync)},' · otomatis tiap 2 menit']);
+ else if(state.src==='file'&&state.sync)setChip('',['Otomatis · data sheet per ',{b:fmtTime(state.sync)},' · dicek tiap 2 menit']);
+ else setChip('warn',['Salinan tersimpan '+state.when+(state.reason?' · '+state.reason:'')]);
+}
+function applyRows(v,src,when,upd){
+ if(!v||!v.length)throw new Error('Data kosong');
+ const sig=JSON.stringify([v,upd||null]);state.sync=when;state.reason='';
+ if(sig!==lastSig||state.src!==src){lastSig=sig;setData(v,src,'',upd)}else refreshChip();
+}
+function applyLive(result,resU){
+ const upd=resU?digRows(resU&&resU.payload!==undefined?resU.payload:resU):state.upd;
+ applyRows(digRows(result&&result.payload!==undefined?result.payload:result),'live',new Date(),upd);
+}
+async function pollFile(){
+ const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});
+ if(!r.ok)throw {code:'file_'+r.status};
+ const j=await r.json();
+ if(!j||!Array.isArray(j.values))throw {code:'bad_data'};
+ const d=j.updated?new Date(j.updated):new Date();
+ applyRows(j.values,'file',isNaN(d)?new Date():d,Array.isArray(j.update)?j.update:null);
+}
+function failChip(e){
+ state.reason=(e&&e.code==='capability_disabled')?'pembacaan langsung tidak aktif di tampilan ini':liveMsg(e);
+ if((state.src==='live'||state.src==='csv'||state.src==='file')&&state.sync)setChip('warn',['Data terakhir ',{b:fmtTime(state.sync)},' · '+state.reason]);
+ else refreshChip();
+}
+/* window.claude baru dipasang oleh tampilan setelah halaman jalan: tunggu sampai 12 detik sebelum menyimpulkan tidak tersedia */
+async function getMcp(){
+ const wait=(window.parent!==window)?60:3; /* di luar bingkai claude.ai (mis. Vercel) tidak ada konektor */
+ for(let i=0;i<wait&&typeof claude==='undefined';i++)await new Promise(r=>setTimeout(r,200));
+ if(typeof claude==='undefined'||!claude.use)return null;
+ try{return await claude.use('mcp')}catch(e){return null}
+}
+let timer=null,polling=false;
+let mode=null,mcpH=null;
+async function viaWeb(){try{await pollCsv();return}catch(e){}await pollFile()}
+async function pollNow(){
+ if(polling)return;polling=true;document.body.classList.add('syncing');const t0=Date.now();
+ try{
+  if(mode===null){mcpH=await getMcp();mode=mcpH?'mcp':'file'}
+  if(mode==='mcp'){
+   try{
+    const opt={cache:{refresh:true}};
+    const [r,u]=await Promise.all([mcpH.callTool(SRV,TOOLN,INPUT,opt),mcpH.callTool(SRV,TOOLN,INPUT_U,opt).catch(()=>null)]);
+    applyLive(r,u);
+   }
+   catch(e){try{await viaWeb()}catch(e2){throw e}}
+  }else{
+   try{await viaWeb()}catch(e){throw {code:'capability_disabled'}}
+  }
+ }catch(e){failChip(e)}
+ const w=1000-(Date.now()-t0);if(w>0)await new Promise(r=>setTimeout(r,w));
+ document.body.classList.remove('syncing');polling=false;
+}
+/* baca sheet sekarang, lalu ulangi otomatis tiap 2 menit (dilewati saat tab disembunyikan, disusul saat tab dibuka lagi) */
+async function startLive(){
+ if(!timer){
+  timer=setInterval(()=>{if(!document.hidden)pollNow()},120000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!state.sync||Date.now()-state.sync.getTime()>120000))pollNow()});
+ }
+ setChip('warn',['Salinan tersimpan '+state.when+' · menghubungkan ke sheet…']);
+ viaWeb().catch(()=>{});
+ await pollNow();
+}
+async function reloadNow(){
+ await pollNow();
+}
+
+/* ================= EXPORT (Excel + PDF) ================= */
+const LIBS={
+ exceljs:'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js',
+ jspdf:'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+ autotable:'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'};
+const libP={};
+function need(k){
+ if(libP[k])return libP[k];
+ libP[k]=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=LIBS[k];sc.onload=ok;sc.onerror=()=>{delete libP[k];no(new Error('lib '+k))};document.head.append(sc)});
+ return libP[k];
+}
+let toastT=null;
+function toast(msg,ms){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);if(ms!==0)toastT=setTimeout(()=>{t.hidden=true},ms||4500)}
+async function saveBlob(blob,name){
+ let dl=null;
+ try{if(typeof claude!=='undefined'&&claude.use)dl=await Promise.race([claude.use('downloads'),new Promise(r=>setTimeout(()=>r(null),1500))])}catch(e){}
+ if(dl){await dl.save({filename:name,data:blob});return}
+ if(window.parent!==window)throw new Error('frame');
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);
+}
+function expHead(Y){
+ return{
+  top:['No.','JENIS AKTIVA','Tahun Perolehan','Unit','Masa Manfaat',null,null,null,'Harga Perolehan Per 01/01/'+Y,'Penambahan '+Y,'Pengurangan '+Y,'Harga Perolehan Per 31/12/'+Y,'Penyusutan S/d '+(Y-1),'Nilai Buku Awal '+Y,'Akumulasi Penyusutan',null,null,'Nilai Buku Per 31/12/'+Y,'Cabang','Bulan','Tahun'],
+  sub:[null,null,null,null,'Gol','Max','s/d '+(Y-1),'Sisa',null,null,null,null,null,null,'Penambahan','Pengurangan','Per 31/12/'+Y,null,null,null,null]};
+}
+function perText(Y){return 'Cabang Adam Malik · Per 31 Desember '+Y+' · ( Dalam Rupiah )'}
+function stamp(){return 'Dicetak '+fmtTime(new Date())}
+async function exportXlsx(Y,R){
+ await need('exceljs');
+ const wb=new ExcelJS.Workbook();wb.creator='Aktiva';wb.created=new Date();
+ const SN='Aktiva '+Y,ws=wb.addWorksheet(SN,{views:[{state:'frozen',xSplit:2,ySplit:6,showGridLines:false}],pageSetup:{orientation:'landscape',paperSize:8,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'5:6',margins:{left:.4,right:.4,top:.6,bottom:.6,header:.3,footer:.3}},headerFooter:{oddFooter:'&LAktiva '+Y+'&RHalaman &P dari &N'}});
+ const AR='Arial',NUM='#,##0;-#,##0;"-"',thin={style:'thin',color:{argb:'FFD1D5DB'}},BD={top:thin,left:thin,bottom:thin,right:thin};
+ const W=[6,46,13,6,6,6,8,6,17,15,15,17,17,17,15,15,17,17,11,7,8];
+ W.forEach((w,i)=>ws.getColumn(i+1).width=w);
+ const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+ ws.getCell('A1').value='AKTIVA ADAM MALIK';ws.getCell('A1').font={name:AR,size:16,bold:true};
+ ws.getCell('A2').value=perText(Y);ws.getCell('A2').font={name:AR,size:10,color:{argb:'FF000000'}};
+ ws.getCell('A3').value='Sumber: Aktiva (tab Gatsu'+(state.years[Y]&&!state.sheetYears.has(String(Y))?' dan Update':'')+') · '+stamp();ws.getCell('A3').font={name:AR,size:9,italic:true,color:{argb:'FF000000'}};
+ const H=expHead(Y);
+ [[5,H.top],[6,H.sub]].forEach(([rn,arr])=>{arr.forEach((v,i)=>{const c=ws.getCell(rn,i+1);if(v!=null)c.value=v;c.font={name:AR,size:9,bold:true,color:{argb:'FF000000'}};c.fill=fill('FFFFFFFF');c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=BD})});
+ ws.getRow(5).height=30;ws.getRow(6).height=18;
+ [1,2,3,4,9,10,11,12,13,14,18,19,20,21].forEach(c=>ws.mergeCells(5,c,6,c));
+ ws.mergeCells(5,5,5,8);ws.mergeCells(5,15,5,17);
+ const money=new Set([9,10,11,12,13,14,15,16,17,18]);
+ let r=7,first=0,last=0,subRows=[];const grp=[];
+ const colL=i=>{let s='',n=i;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+ const styleRow=(rn,o)=>{for(let c=1;c<=21;c++){const x=ws.getCell(rn,c);x.font=Object.assign({name:AR,size:9},o.font||{});if(o.fill)x.fill=fill(o.fill);x.border=BD;if(money.has(c)){x.numFmt=NUM;x.alignment={horizontal:'right',vertical:'middle'}}else if(c===2){x.alignment={vertical:'middle',wrapText:true}}else{x.alignment={horizontal:'center',vertical:'middle'}}}};
+ R.rows.forEach(row=>{
+  const c=row.c,n=row.n;
+  if(row.kind==='sec'){
+   ws.mergeCells(r,1,r,21);const x=ws.getCell(r,1);x.value=c[1];x.font={name:AR,size:10,bold:true,color:{argb:'FF2563EB'}};x.fill=fill('FFE8EFFD');x.alignment={vertical:'middle'};ws.getRow(r).height=20;
+   grp.push({title:c[1],first:r+1,last:r});first=r+1;r++;return;
+  }
+  if(row.kind==='item'){
+   styleRow(r,{});
+   const num=v=>/^\d+$/.test(String(v||''))?+v:(v||'');
+   ws.getCell(r,1).value=num(c[0]);ws.getCell(r,2).value=c[1];
+   const dm=String(c[2]||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+   if(dm){ws.getCell(r,3).value=new Date(Date.UTC(+dm[3],+dm[2]-1,+dm[1]));ws.getCell(r,3).numFmt='dd/mm/yyyy'}else ws.getCell(r,3).value=num(c[2]);
+   ws.getCell(r,4).value=num(c[3]);ws.getCell(r,5).value=c[4]||null;ws.getCell(r,6).value=c[5]?+c[5]:null;ws.getCell(r,7).value=c[6]!==''?+c[6]:null;ws.getCell(r,8).value=c[7]!==''?+c[7]:null;
+   [[9,8],[10,9],[11,10],[13,12],[15,14],[16,15]].forEach(([col,k])=>{ws.getCell(r,col).value=n[k]});
+   ws.getCell(r,12).value={formula:`I${r}+J${r}-K${r}`,result:n[11]};
+   /* penyusutan tahun berjalan (O) dan Sisa (H) sebagai rumus; aturan sama dengan hitungan dashboard */
+   if(c[5]&&+c[5]>0){
+    ws.getCell(r,15).value={formula:`IF(F${r}=0,0,IF(G${r}=0,ROUND(IF(F${r}=20,L${r}/20,L${r}*0.5)*(13-MAX(T${r},1))/12,0),IF(N${r}>0,ROUND(IF(F${r}=20,MIN(L${r}/20,N${r}),IF(H${r}=1,N${r},IF(H${r}>1,N${r}*0.5,0))),0),0)))`,result:n[14]};
+    if(c[6]!==''&&+c[7]===+c[5]-+c[6])ws.getCell(r,8).value={formula:`F${r}-G${r}`,result:+c[7]};
+   }
+   ws.getCell(r,14).value={formula:`L${r}-M${r}`,result:n[13]};
+   ws.getCell(r,17).value={formula:`M${r}+O${r}-P${r}`,result:n[16]};
+   ws.getCell(r,18).value={formula:`L${r}-Q${r}`,result:n[17]};
+   ws.getCell(r,19).value=c[18]||null;ws.getCell(r,20).value=c[19]?+c[19]:null;ws.getCell(r,21).value=/^\d{4}$/.test(c[20])?+c[20]:(c[20]||null);ws.getCell(r,21).numFmt='0';
+   if(row.isNew){ws.getCell(r,2).font={name:AR,size:9,color:{argb:'FF000000'}};ws.getCell(r,2).value=c[1]+' (baru)'}
+   grp[grp.length-1].last=r;r++;return;
+  }
+  if(row.kind==='sub'){
+   styleRow(r,{font:{bold:true},fill:'FFFFFFFF'});
+   const g=grp[grp.length-1];ws.getCell(r,2).value='Sub total';
+   for(let col=9;col<=18;col++){const L=colL(col);ws.getCell(r,col).value=g.last>=g.first?{formula:`SUM(${L}${g.first}:${L}${g.last})`,result:n[col-1]}:0}
+   g.sub=r;subRows.push(r);r++;return;
+  }
+  if(row.kind==='inv'){
+   styleRow(r,{font:{bold:true},fill:'FFFFFFFF'});ws.getCell(r,2).value='Investasi';
+   for(let col=9;col<=18;col++)ws.getCell(r,col).value=n[col-1];grp.invRow=r;r++;return;
+  }
+  if(row.kind==='grand'){
+   styleRow(r,{font:{bold:true,color:{argb:'FF000000'}},fill:'FFFFFFFF'});ws.getCell(r,2).value='GRAND TOTAL';
+   for(let col=9;col<=18;col++){const L=colL(col);ws.getCell(r,col).value={formula:`${L}${grp.totalRow}+${L}${grp.invRow}`,result:n[col-1]}}
+   ws.getRow(r).height=20;r++;return;
+  }
+  if(row.kind==='total'){
+   styleRow(r,{font:{bold:true,color:{argb:'FF000000'}},fill:'FFFFFFFF'});ws.getCell(r,2).value='TOTAL AKTIVA';
+   for(let col=9;col<=18;col++){const L=colL(col);ws.getCell(r,col).value={formula:subRows.map(x=>L+x).join('+')||'0',result:n[col-1]}}
+   ws.getRow(r).height=20;grp.totalRow=r;r++;return;
+  }
+  if(row.kind==='prior'){
+   styleRow(r,{font:{italic:true,color:{argb:'FF000000'}}});ws.getCell(r,5).value=c[4]||'Thn Sebelumnya';ws.mergeCells(r,5,r,8);
+   for(let col=9;col<=18;col++){if(c[col-1]!==''&&c[col-1]!=null)ws.getCell(r,col).value=n[col-1]}r++;return;
+  }
+ });
+ ws.autoFilter=undefined;
+ /* Ringkasan */
+ const sm=wb.addWorksheet('Ringkasan',{views:[{showGridLines:false}],pageSetup:{orientation:'portrait',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
+ [34,19,22,19,19,12].forEach((w,i)=>sm.getColumn(i+1).width=w);
+ sm.getCell('A1').value='RINGKASAN AKTIVA ADAM MALIK';sm.getCell('A1').font={name:AR,size:16,bold:true};
+ sm.getCell('A2').value=perText(Y);sm.getCell('A2').font={name:AR,size:10,color:{argb:'FF000000'}};
+ ['Kelompok','Harga Perolehan','Penyusutan '+Y,'Akumulasi Penyusutan','Nilai Buku','Porsi'].forEach((h,i)=>{const x=sm.getCell(4,i+1);x.value=h;x.font={name:AR,size:10,bold:true,color:{argb:'FF000000'}};x.fill=fill('FFFFFFFF');x.alignment={horizontal:i?'right':'left',vertical:'middle'};x.border=BD});
+ const q="'"+SN+"'!";let sr=5;const gs=grp.filter(g=>g.sub),tot=grp.totalRow,fr=sr,lr=sr+gs.length-1;
+ const gv=R.rows.filter(x=>x.kind==='sub'),tv=R.rows.find(x=>x.kind==='total'),tbase=gv.reduce((a,x)=>a+x.n[17],0)||1;
+ gs.forEach((g,i)=>{
+  sm.getCell(sr,1).value=g.title;
+  sm.getCell(sr,2).value={formula:q+'L'+g.sub,result:gv[i].n[11]};sm.getCell(sr,3).value={formula:q+'O'+g.sub,result:gv[i].n[14]};sm.getCell(sr,4).value={formula:q+'Q'+g.sub,result:gv[i].n[16]};sm.getCell(sr,5).value={formula:q+'R'+g.sub,result:gv[i].n[17]};
+  sm.getCell(sr,6).value={formula:`IF(E$${lr+1}=0,0,E${sr}/E$${lr+1})`,result:gv[i].n[17]/tbase};
+  for(let c=1;c<=6;c++){const x=sm.getCell(sr,c);x.font={name:AR,size:10};x.border=BD;if(c>1&&c<6)x.numFmt=NUM;if(c===6)x.numFmt='0.0%'}
+  sr++;
+ });
+ sm.getCell(sr,1).value='TOTAL';
+ [['B',11],['C',14],['D',16],['E',17]].forEach(([L,k],i)=>{sm.getCell(sr,i+2).value={formula:`SUM(${L}${fr}:${L}${lr})`,result:tv.n[k]}});sm.getCell(sr,6).value={formula:`SUM(F${fr}:F${lr})`,result:1};
+ for(let c=1;c<=6;c++){const x=sm.getCell(sr,c);x.font={name:AR,size:10,bold:true,color:{argb:'FF000000'}};x.fill=fill('FFFFFFFF');x.border=BD;if(c>1&&c<6)x.numFmt=NUM;if(c===6)x.numFmt='0.0%'}
+ sm.getCell(sr+2,1).value='Total pada sheet "'+SN+'" (TOTAL AKTIVA, Nilai Buku)';sm.getCell(sr+2,1).font={name:AR,size:9,italic:true,color:{argb:'FF000000'}};
+ sm.getCell(sr+2,5).value={formula:q+'R'+tot,result:tv.n[17]};sm.getCell(sr+2,5).numFmt=NUM;sm.getCell(sr+2,5).font={name:AR,size:9,italic:true,color:{argb:'FF000000'}};
+ const buf=await wb.xlsx.writeBuffer();
+ await saveBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Aktiva Adam Malik '+Y+'.xlsx');
+}
+async function exportPdf(Y,R){
+ await need('jspdf');await need('autotable');
+ const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a3'});
+ const H=expHead(Y),W=doc.internal.pageSize.getWidth();
+ const hc=(v,extra)=>Object.assign({content:v||''},extra||{});
+ const r1=[],r2=[];
+ H.top.forEach((v,i)=>{
+  if(i>=5&&i<=7)return;if(i>=15&&i<=16)return;
+  if(i===4)r1.push(hc(v,{colSpan:4}));
+  else if(i===14)r1.push(hc(v,{colSpan:3}));
+  else r1.push(hc(v,{rowSpan:(i>=4&&i<=7)||(i>=14&&i<=16)?1:2}));
+ });
+ [4,5,6,7,14,15,16].forEach(i=>r2.push(hc(H.sub[i])));
+ /* urutan sel baris-2 harus mengikuti posisi kolom: Gol..Sisa lalu Penambahan..Per 31/12 */
+ const body=[],fmtN=v=>v===0?'-':fmt(v),NC=21;
+ const sty=(o)=>o;
+ R.rows.forEach(row=>{
+  const c=row.c,n=row.n;
+  if(row.kind==='sec'){body.push([{content:c[1],colSpan:NC,styles:{fillColor:[232,239,253],textColor:[37,99,235],fontStyle:'bold',fontSize:7.5,cellPadding:{top:1.6,bottom:1.6,left:1.5,right:1}}}]);return}
+  const cells=[];
+  for(let k=0;k<NC;k++){
+   if(row.kind==='prior'&&k>=5&&k<=7)continue;
+   let v=c[k]==null?'':String(c[k]);const st={};
+   if(k>=8&&k<=17){v=(row.kind==='prior'&&(c[k]===''||c[k]==null))?'':fmtN(n[k]);st.halign='right'}
+   else if(k===1){st.halign='left'}
+   else st.halign='center';
+   if(k===1&&row.kind==='sub')v='Sub total';
+   if(k===1&&row.kind==='total')v='TOTAL AKTIVA';
+   if(k===1&&row.kind==='grand')v='GRAND TOTAL';
+   if(k===1&&row.kind==='inv')v='Investasi';
+   if(row.kind==='sub'||row.kind==='inv'){st.fontStyle='bold';st.fillColor=[255,255,255]}
+   if(row.kind==='total'||row.kind==='grand'){st.fontStyle='bold';st.fillColor=[255,255,255];st.textColor=[0,0,0]}
+   if(row.kind==='prior'){st.fontStyle='italic';st.textColor=[0,0,0]}
+   if(row.kind==='item'&&row.isNew){if(k===1){v=v+' (baru)'}}
+   if(row.kind==='prior'&&k===4)v=c[4]||'Thn Sebelumnya';
+   const cell={content:v,styles:st};if(row.kind==='prior'&&k===4)cell.colSpan=4;cells.push(cell);
+  }
+  body.push(cells);
+ });
+ const cw={0:7,1:60,2:17,3:7,4:7,5:7,6:9,7:7,8:21,9:19,10:19,11:21,12:21,13:21,14:19,15:19,16:21,17:21,18:14,19:10,20:10};
+ const colStyles={};for(const k in cw)colStyles[k]={cellWidth:cw[k]};
+ const drawHead=()=>{
+  doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(0,0,0);doc.text('AKTIVA ADAM MALIK',10,12);
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(0,0,0);doc.text(perText(Y).replace(/·/g,'-'),10,17.5);
+ };
+ doc.autoTable({head:[r1,r2],body,startY:21,theme:'grid',margin:{left:10,right:10,top:21,bottom:14},tableWidth:'wrap',
+  styles:{font:'helvetica',fontSize:6.4,cellPadding:{top:1,bottom:1,left:1.1,right:1.1},lineColor:[120,120,120],lineWidth:.1,textColor:[0,0,0],valign:'middle',overflow:'linebreak'},
+  headStyles:{fillColor:[255,255,255],textColor:[0,0,0],fontStyle:'bold',halign:'center',valign:'middle',fontSize:6.6},
+  columnStyles:colStyles,showHead:'everyPage',rowPageBreak:'avoid',
+  didDrawPage:drawHead});
+ const N=doc.getNumberOfPages();
+ for(let i=1;i<=N;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(0,0,0);
+  const hh=doc.internal.pageSize.getHeight();
+  doc.text(stamp().replace(/·/g,'-'),10,hh-6);doc.text('Halaman '+i+' dari '+N,W-10,hh-6,{align:'right'})}
+ await saveBlob(doc.output('blob'),'Aktiva Adam Malik '+Y+'.pdf');
+}
+async function doExport(f){
+ const Y=+state.year,R=getRows(state.years,state.edits,state.added,Y);
+ if(!R||!R.rows.length){toast('Belum ada data untuk diexport.');return}
+ const bs=[...document.querySelectorAll('.xb')],cur=bs.find(x=>x.dataset.f===f),old=cur.innerHTML;bs.forEach(x=>x.disabled=true);cur.textContent='Menyiapkan…';
+ try{
+  if(f==='xlsx')await exportXlsx(Y,R);else await exportPdf(Y,R);
+  toast((f==='xlsx'?'Excel':'PDF')+' tahun '+Y+' siap diunduh.');
+ }catch(e){
+  const code=e&&e.code,m=e&&e.message||'';
+  if(code==='declined')toast('Unduhan dibatalkan.');
+  else if(m==='frame')toast('Export tidak tersedia di tampilan ini. Buka halaman langsung (bukan di dalam pratinjau) lalu coba lagi.',7000);
+  else if(/^lib /.test(m))toast('Pustaka export tidak bisa dimuat. Periksa koneksi internet lalu coba lagi.',7000);
+  else toast('Export gagal: '+(m||code||'tidak diketahui'),7000);
+ }
+ bs.forEach(x=>x.disabled=false);cur.innerHTML=old;
+}
+async function load(){
+ const snap=JSON.parse($('snap').textContent);
+ setData(snap.values,'snap',snap.date,snap.update);
+ startLive();
+}
+$('reload').onclick=reloadNow;
+document.querySelectorAll('.xb').forEach(b=>b.onclick=()=>doExport(b.dataset.f));
+$('dClose').onclick=()=>$('dlg').close();
+$('dBack').onclick=()=>{stack.pop();showTop()};
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
+$('dlg').addEventListener('close',()=>{stack.length=0});
+$('grp').onchange=e=>{state.grp=e.target.value;render()};
+$('q').oninput=e=>{state.q=e.target.value;render()};
+window.__go=load;if(window.__ok&&!window.__started){window.__started=1;load()}
+</script>
+</body>
+</html>
