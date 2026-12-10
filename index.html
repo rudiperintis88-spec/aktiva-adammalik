@@ -31,7 +31,7 @@ body.locked>*:not(#lock){display:none!important}
 </style>
 </head>
 <body>
-<div id="lock"><form id="lockForm" autocomplete="off"><h2>Aktiva Tetap</h2><input id="lkUser" type="text" placeholder="Nama" aria-label="Nama" autocomplete="off"><div class="pw"><input id="lkPass" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button class="eye" id="lkEye" type="button" aria-label="Tampilkan password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3.2"/></svg></button></div><div class="err" id="lkErr" role="alert"></div><button class="go" type="submit">Masuk</button></form></div>
+<div id="lock"><form id="lockForm" autocomplete="off"><h2>Aktiva Tetap Adam Malik</h2><input id="lkUser" type="text" placeholder="Nama" aria-label="Nama" autocomplete="off"><div class="pw"><input id="lkPass" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button class="eye" id="lkEye" type="button" aria-label="Tampilkan password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3.2"/></svg></button></div><div class="err" id="lkErr" role="alert"></div><button class="go" type="submit">Masuk</button></form></div>
 <script>
 (function(){
  var H="2261f9cbd4491df979d82b0c560a70579419c1d0a5d739de2f05f1d5030ac99f",b=document.body;b.classList.add('locked');
@@ -157,8 +157,8 @@ body.locked>*:not(#lock){display:none!important}
 @media (max-width:700px){.top h1{font-size:30px}.srcbox{align-items:flex-start}.src{justify-content:flex-start}}
 </style>
 <div>
-<h1>Aktiva Tetap</h1>
-<p id="perLine">Cabang Adam Malik</p>
+<h1>Aktiva Tetap Adam Malik</h1>
+<p id="perLine">Per : 31-Desember-2026 · Dalam Rupiah</p>
 </div>
 <div class="srcbox">
 <div class="src">
@@ -704,7 +704,7 @@ function render(){
  gs.forEach((g,i)=>{const o=el('option',null,g.title);o.value=String(i);gsel.append(o)});
  gsel.value=state.grp;
  genBox(Y,R);
- $('perLine').textContent='Cabang Adam Malik · Per : 31-'+MON[11]+'-'+Y+' · Dalam Rupiah';
+ $('perLine').textContent='Per : 31-'+MON[11]+'-'+Y+' · Dalam Rupiah';
  $('srcLine').textContent='Sumber: Aktiva, Adam Malik ('+itemsOf(gs).length+' aktiva)';
  if(!rows.length){
   $('tiles').textContent='';$('rekap').textContent='';$('chk').textContent='';$('ak').textContent='';
@@ -1050,6 +1050,7 @@ function expHead(Y){
   sub:[null,null,null,null,'Gol','Max','s/d '+(Y-1),'Sisa',null,null,null,null,null,null,'Penambahan','Pengurangan','Per 31/12/'+Y,null,null,null,null]};
 }
 function perText(Y){return 'Cabang Adam Malik · Per 31 Desember '+Y+' · ( Dalam Rupiah )'}
+function fnDate(){const d=new Date(),p=x=>String(x).padStart(2,'0');return p(d.getDate())+p(d.getMonth()+1)+p(d.getFullYear()%100)}
 function stamp(){return 'Dicetak '+fmtTime(new Date())}
 async function exportXlsx(Y,R){
  await need('exceljs');
@@ -1145,7 +1146,7 @@ async function exportXlsx(Y,R){
  sm.getCell(sr+2,1).value='Total pada sheet "'+SN+'" (TOTAL AKTIVA, Nilai Buku)';sm.getCell(sr+2,1).font={name:AR,size:9,italic:true,color:{argb:'FF000000'}};
  sm.getCell(sr+2,5).value={formula:q+'R'+tot,result:tv.n[17]};sm.getCell(sr+2,5).numFmt=NUM;sm.getCell(sr+2,5).font={name:AR,size:9,italic:true,color:{argb:'FF000000'}};
  const buf=await wb.xlsx.writeBuffer();
- await saveBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Aktiva Adam Malik '+Y+'.xlsx');
+ await saveBlob(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Aktiva Adam Malik '+Y+' '+fnDate()+'.xlsx');
 }
 async function exportPdf(Y,R){
  await need('jspdf');await need('autotable');
@@ -1201,7 +1202,7 @@ async function exportPdf(Y,R){
  for(let i=1;i<=N;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(0,0,0);
   const hh=doc.internal.pageSize.getHeight();
   doc.text(stamp().replace(/·/g,'-'),10,hh-6);doc.text('Halaman '+i+' dari '+N,W-10,hh-6,{align:'right'})}
- await saveBlob(doc.output('blob'),'Aktiva Adam Malik '+Y+'.pdf');
+ await saveBlob(doc.output('blob'),'Aktiva Adam Malik '+Y+' '+fnDate()+'.pdf');
 }
 async function doExport(f){
  const Y=+state.year,R=getRows(state.years,state.edits,state.added,Y);
