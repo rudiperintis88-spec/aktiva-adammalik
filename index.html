@@ -43,6 +43,33 @@ body.locked>*:not(#lock){display:none!important}
  /* ---- nama wajib isi + persetujuan perangkat + notifikasi email ---- */
  var APPS_SCRIPT_URL='https://script.google.com/macros/s/AKfycbyLl7p16a1CSTj2prCGzKjUDxeIEyJsWwaCG_Nu2EEIFV2eoDlB7onRJ0KvMyPnNaAljw/exec';
  var CABANG_NAME='Aktiva Adam Malik';
+ /* URL aplikasi web skrip "Kelola User Aktiva" (berakhiran /exec). Kosong = login lama (password tunggal), terisi = login memakai akun dari tab Kelola User. */
+ var URL_USER='https://script.google.com/macros/s/AKfycbyzm7H8hH_D57yQOUzbtJv_iiEb6fPTDWjBS3jHYjNt8SH2p5VnxO-4mehc9h8PqpplwA/exec';
+ if(URL_USER){$('lkUser').placeholder='Username';$('lkUser').setAttribute('aria-label','Username');}
+ function normU(u){return String(u||'').trim().replace(/\s+/g,' ').toLowerCase()}
+ function ujsonp(params){return new Promise(function(resolve){
+  var cb='_ucb_'+Date.now()+'_'+Math.floor(Math.random()*1e6),done=false,sc=document.createElement('script'),timer;
+  function fin(d){if(done)return;done=true;clearTimeout(timer);try{delete window[cb]}catch(e){window[cb]=undefined}if(sc.parentNode)sc.parentNode.removeChild(sc);resolve(d)}
+  timer=setTimeout(function(){fin(null)},15000);
+  window[cb]=function(d){fin(d||null)};
+  var q=[];for(var k in params){if(params[k]!==undefined&&params[k]!==null)q.push(encodeURIComponent(k)+'='+encodeURIComponent(params[k]))}
+  sc.src=URL_USER+(URL_USER.indexOf('?')<0?'?':'&')+q.join('&')+'&callback='+cb;
+  sc.onerror=function(){fin(null)};
+  document.body.appendChild(sc);
+ })}
+ window.__ujsonp=function(p){return URL_USER?ujsonp(p):Promise.resolve(null)};window.__sha=sha;window.__normU=normU;
+ function accLogin(nama,pw){
+  return sha('pp|'+normU(nama)+'|'+pw).then(function(h){
+   return ujsonp({action:'login',u:nama,p:h}).then(function(r){
+    if(!r)return{ok:false,msg:'Tidak bisa menghubungi server. Coba lagi.'};
+    if(!r.ok)return{ok:false,msg:r.msg||'Username atau password salah'};
+    return{ok:true,nama:r.nama||nama,role:r.role,akses:r.akses||'',ah:r.role==='admin'?h:''};
+   });
+  });
+ }
+ /* akun hanya boleh masuk ke dashboard cabang yang diizinkan */
+ var FILE_CAB=['am'];
+ function okFile(k){if(!k)return true;var c=String(k).split('|')[0].split(',');for(var i=0;i<c.length;i++)if(FILE_CAB.indexOf(c[i])>=0)return true;return false}
  var NAMA_KATA_TERLARANG=["aktiva","gatsu","tritura","adam","malik","flamboyan","gagak","hitam","admin","dashboard","perintis","perkasa","test","tes","nama"];
  function validName(v){
   v=(v||'').trim();
@@ -78,10 +105,16 @@ body.locked>*:not(#lock){display:none!important}
   var nama=$('lkUser').value.trim();
   var pw=$('lkPass').value;
   var btn=document.querySelector('#lockForm .go');
-  if(!nama){$('lkErr').textContent='Nama wajib diisi.';$('lkUser').focus();return;}
-  if(!validName(nama)){$('lkErr').textContent='Masukkan nama lengkap yang benar (minimal 2 kata).';$('lkUser').focus();return;}
-  sha(pw).then(function(h){
-   if(h!==H){$('lkErr').textContent='Password salah.';$('lkPass').select();return;}
+  var acc=!!URL_USER,sess=null;
+  if(!nama){$('lkErr').textContent=acc?'Username wajib diisi.':'Nama wajib diisi.';$('lkUser').focus();return;}
+  if(!acc&&!validName(nama)){$('lkErr').textContent='Masukkan nama lengkap yang benar (minimal 2 kata).';$('lkUser').focus();return;}
+  var step;
+  if(acc){btn.disabled=true;$('lkErr').textContent='Memeriksa akun...';step=accLogin(nama,pw);}
+  else step=sha(pw).then(function(h){return h===H?{ok:true,nama:nama}:{ok:false,msg:'Password salah.'}});
+  step.then(function(r){
+   if(!r.ok){$('lkErr').textContent=r.msg;btn.disabled=false;if(!acc)$('lkPass').select();return;}
+   if(acc&&r.role!=='admin'&&!okFile(r.akses)){$('lkErr').textContent='Akun ini tidak punya akses ke dashboard '+'Adam Malik'+'.';btn.disabled=false;return;}
+   nama=r.nama||nama;if(acc)sess={role:r.role,nama:nama,akses:r.akses,ah:r.ah};
    btn.disabled=true;$('lkErr').textContent='Memeriksa perangkat...';
    _cekPerangkat(nama,CABANG_NAME,APPS_SCRIPT_URL).then(function(chk){
     if(chk.status!=='approved'){
@@ -92,6 +125,7 @@ body.locked>*:not(#lock){display:none!important}
     function finishLogin(loc){
      sendLoginNotif(nama,CABANG_NAME,pw,loc);
      $('lkErr').textContent='';
+     window.__sess=sess;
      open_();
     }
     if(_isMobileDevice()){
@@ -683,7 +717,16 @@ function yearList(){
  const lo=Math.min(...have),hi=Math.max(now,...have),a=[];
  for(let y=lo;y<=hi;y++)a.push(y);return a;
 }
+
+/* ---- akun login: hak akses dan export ---- */
+const CODE_OF={gatsu:'gt',adammalik:'am',tritura:'tr',flamboyan:'fl',gagakhitam:'gh',grflamboyan:'gr',bodyrepair:'br'};
+const FILE_CAB=['am'];
+function sess(){return window.__sess||null}
+function myAk(){const s=sess();if(!s||s.role==='admin'||!s.akses)return{all:true,cab:Object.values(CODE_OF),noexp:false};const m=String(s.akses).split('|');return{all:false,cab:(m[0]||'').split(',').filter(Boolean),noexp:m[2]==='noexp'}}
+function allowedTab(n){const a=myAk();if(a.all)return true;if(typeof ALL!=='undefined'&&n===ALL)return FILE_CAB.every(c=>a.cab.indexOf(c)>=0);const c=CODE_OF[String(n||'').replace(/[^a-z]/gi,'').toLowerCase()];return !c||a.cab.indexOf(c)>=0}
+function applyAcc(){const nx=myAk().noexp,ex=document.querySelector('.exp'),xo=document.querySelector('label.xopt');if(ex)ex.style.display=nx?'none':'';if(xo)xo.style.display=nx?'none':''}
 function render(){
+ applyAcc();
  const tw=$('tw'),sl=tw.scrollLeft,st=tw.scrollTop;
  const Y=+state.year;
  const yb=$('years');yb.textContent='';
@@ -1246,6 +1289,7 @@ async function exportPdf(Y,R){
  await saveBlob(doc.output('blob'),'Aktiva Adam Malik '+Y+expSfx(Y)+' '+fnDate()+'.pdf');
 }
 async function doExport(f){
+ if(myAk().noexp){toast('Akun ini tidak diizinkan export.');return}
  const Y=+state.year;let R=getRows(state.years,state.edits,state.added,Y);
  if(!R||!R.rows.length){toast('Belum ada data untuk di-export.');return}
  EXP_ADD=!!($('xAdd')&&$('xAdd').checked);
